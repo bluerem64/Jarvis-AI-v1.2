@@ -6,8 +6,10 @@ Claude or ChatGPT plan, or an API key.
 
 ## Start
 
-1. Double-click **Jarvis** in this folder. You can copy that shortcut to your desktop or pin it.
-2. Say "Jarvis" and what you want, in one breath if you like: "Jarvis, open Spotify and play some jazz." Or type it.
+1. The first time, double-click **Set up on Windows**, or **Set up on Mac** on a Mac. It says what it downloads and asks first. `Start here.txt`
+   has every step, also for the warnings that Windows and macOS show.
+2. After that, double-click **Jarvis** in this folder. You can copy that shortcut to your desktop or pin it.
+3. Say "Jarvis" and what you want, in one breath if you like: "Jarvis, open Spotify and play some jazz." Or type it.
 
 It keeps running when you hide it, so you can call it at any time. **Start with Windows** in Settings makes that so after
 a restart too.
@@ -16,8 +18,8 @@ a restart too.
 
 The rest of this page describes Windows. A Mac does the same, except for this:
 
-1. The first time, double-click **Set up on Mac.command** in the Mac's copy of this folder. It asks before it downloads anything. You need a
-   Mac with Apple silicon (M1 or newer). After that, double-click **Jarvis** in the same folder.
+1. The first time, double-click **Set up on Mac**. You need a Mac with Apple silicon (M1 or newer) and macOS 14 or newer. After that, double-click
+   **Jarvis** in the same folder.
 2. Jarvis's own Settings opens. Click **Allow** next to each permission, and turn on the switch next to Jarvis in the Mac's
    System Settings, which opens by itself. After "See the screen", click **Reopen Jarvis**.
 3. For your Claude plan, click **Sign in** in Jarvis's Settings.
@@ -32,7 +34,7 @@ The rest of this page describes Windows. A Mac does the same, except for this:
 | Windows Credential Manager | The Keychain |
 | `& "$env:USERPROFILE\.local\bin\claude.exe" update` | `~/.local/bin/claude update` |
 
-- **If you move this folder**, run **Set up on Mac.command** again. The Mac then asks for the permissions again too.
+- **If you move this folder**, double-click **Set up on Mac** again. The Mac then asks for the permissions again too.
 - **On battery with the screen off**, Jarvis stops listening so that the Mac can sleep. He listens again as soon as the
   screen is on or the Mac is plugged in.
 - **Screenshots that you take yourself** and screen sharing may show the panel on a Mac. Jarvis's own never do.
@@ -227,7 +229,9 @@ Things to try:
 | `jarvis/look.py`, `glass.py`, `light.py`, `reply.py`, `controls.py`, `sheet.py` | What those are drawn with |
 | `jarvis/startup.py` | Starting with Windows |
 | `jarvis/mac*.py`, `here.py` | The same for a Mac, in place of `win.py`, `microphone.py` and `startup.py` |
-| `mac/`, `Set up on Mac.command` | What `Jarvis.app` is made from. Only in the Mac's copy |
+| `Start here.txt`, `Set up on Windows.bat`, `Set up on Mac.command` | Setting him up, on each system. Safe to run again |
+| `windows/`, `mac/` | What those two use: the setup for Windows, and what `Jarvis.app` is made from |
+| `tools/make_zip.py` | Makes `Jarvis.zip`, the one download for both systems, without anything private |
 | `check.py`, `Check Jarvis` | Tests everything and writes a report that an AI can repair him with |
 | `data/` | Your settings, timers, notes, the voice and an error log. API keys are in Windows Credential Manager, not here |
 | `tests/` | `test_*.py` run anywhere; `live_*.py` briefly take over the screen or mouse |
@@ -236,5 +240,8 @@ Things to try:
 `Jarvis check.md`, without keys, names or anything you said. Then open Codex or Claude Code in this folder and say:
 "Read Jarvis check.md and repair what failed."
 
-To set it up again: `python -m venv .venv`, then `.venv\Scripts\pip install -r requirements.txt`.
-For the Claude plan, also install [Claude Code](https://claude.com/code).
+To set him up again, or after moving this folder, double-click **Set up on Windows** or **Set up on Mac**. It only does what is missing.
+Your settings stay. For the Claude plan, also install [Claude Code](https://claude.com/code).
+
+**To give him to another computer**, use **Code > Download ZIP** on his GitHub page, or run `.venv\Scripts\python tools\make_zip.py` here
+(on a Mac `.venv/bin/python tools/make_zip.py`), which makes `Jarvis.zip`. Don't zip this folder yourself: your settings are in it.

@@ -1,7 +1,8 @@
 # Jarvis on Windows and macOS: start here
 
-Jarvis is a finished Windows app that now also runs on a Mac, from the same files. Keep both working. "On a Mac now" below
-says how that was done. What follows it is the plan from before, kept for its reasons.
+Jarvis is one set of files for Windows and for a Mac, kept in one private GitHub repository. Keep both working. "The one download" below
+says how he gets on a computer, "On Windows now" and "On a Mac now" what is special there. "How it is built" and what follows is the plan
+from when he was brought to the Mac, kept for its reasons.
 
 Read `README.md` next. It describes what Jarvis does from the user's side, in Windows terms.
 
@@ -32,10 +33,29 @@ Read `README.md` next. It describes what Jarvis does from the user's side, in Wi
 
 Explain things to the owner in short, plain sentences. They are not looking for technical detail.
 
-## On Windows now
+## The one download
 
-Everything that was made on the Mac was brought here on 23 December 2026, from the same files. Made here on that day, and not
-on the Mac yet: `app._make_way`, `Desktop._restless` (both shared, take the files whole) and the pet as the default in `config.py`.
+The owner downloads one zip, unzips it and double-clicks **Set up on Windows** or **Set up on Mac**. That gets everything, and starts him.
+
+- `Set up on Windows.bat` only starts `windows/setup.ps1`. It must work with what every Windows has: `cmd` and PowerShell 5.1. So both are
+  plain ASCII, paths go in with `-LiteralPath`, and nothing may need admin rights, an installed Python or Visual C++.
+- `Set up on Mac.command` needs Apple silicon and Apple's Command Line Tools. Nothing in `mac/` changes without a real reason: see below.
+- Both get the same pinned Python 3.13 into `.python/` and check its SHA-256. To take a newer one, change version, date and hash in both.
+  They ask before they download, and say how big it is. If `requirements.txt` changes much, measure the size again.
+- Both are safe to run again: they only do what is missing, also after an interruption. After the folder was moved they need no download.
+  `.venv/installed`, `.python/complete` (Windows) and `.venv/built` (Mac) say what is complete.
+- `-Unattended` (Windows) and `--unattended` (Mac) ask nothing and don't start him. They are for automatic tests, never the default.
+- `tools/make_zip.py` makes the same download without GitHub, only from what is named in it. A new file in the root must be added there.
+  `tests/test_download.py` notices when one is forgotten.
+- `Start here.txt` tells the owner every step, with the warnings of SmartScreen and Gatekeeper. Look them up again when a new Windows or macOS
+  is out: they change.
+- `.github/workflows/windows-and-mac.yml` sets him up from scratch on both systems, moves him, starts him and runs the tests. It runs for pull
+  requests and by hand. The minutes are limited and a Mac's cost ten times as much, so don't push more often than needed. It has no
+  microphone, speakers or Claude plan: `Try this on your computers.md` is the list of what only the owner can check.
+- `.github/borrowed_mac.py` presses keys, clicks and locks the screen. `.github/start_him.py` writes into `data/`. Both only run on GitHub.
+- **The repository stays private** until the owner says otherwise. No real names, mail addresses or paths of someone's computer in it.
+
+## On Windows now
 
 - `win.set_volume`, `change_volume` and `silence` talk to the speakers themselves (`_loudspeaker`). The volume keys are only for when
   that fails.
@@ -67,7 +87,7 @@ on the Mac yet: `app._make_way`, `Desktop._restless` (both shared, take the file
 - Places on the screen are in points everywhere. Only `mac_screen.py` knows about pixels.
 - `Jarvis.app` is a small launcher (`mac/launcher.c`) that runs the Python in this folder. macOS ties the permissions to that
   exact build, so changing Python files is fine, but **building the app again makes the owner grant everything again**.
-  `Set up on Mac.command` builds it only when something in `mac/` or the folder's place has changed.
+  `Set up on Mac.command` builds it only when something in `mac/` or the folder's place has changed. GitHub checks that a second run doesn't.
 - macOS functions are looked up at first use, and that is not safe in threads: `win.one_at_a_time()` guards it. Call it after
   importing another PyObjC framework.
 - Run a live check with Jarvis's permissions: `open -n Jarvis.app --args --check live_mac`. It writes `data/check.txt`.
@@ -106,12 +126,12 @@ on the Mac yet: `app._make_way`, `Desktop._restless` (both shared, take the file
   still `panel.py`: `panel.pet` is the pet it belongs to, or None for the bar. With a pet, `bar_open` says whether there is a
   place to type, `upward` and `mirrored` which way it opens. Upward, the window is always as tall as it may get, or the text
   would jump. `app._let_clicks_through` lets clicks through the empty parts of both windows.
-- `New on the Mac - build this on Windows.md` tells the Windows version's AI how to build what was made here since. Add to it
-  when you add something.
 - Whisper runs on the graphics chip (`voice.WAYS`), three times as fast. If that fails, he goes on with the processor.
 - While every display is off, `win.monitors()` is empty. He still answers what isn't about the screen (`desktop.first_look`).
 - Listening takes about 0.09 W in a quiet room and 2 to 3 W while someone talks near him. An open microphone also keeps
   macOS from going to sleep by itself, so on battery with the screen off he lets go of it (`win.saving_power`). The owner chose that.
+- How the computer is doing (`locked`, `touched`, `processor_load`, `memory`, `online`, `running_for`, `heaviest`) was tried on a Mac of GitHub's,
+  with real keys, clicks and a locked screen.
 - Tests: `.venv/bin/python tests/test_mac.py`, and the other `test_*.py`.
 
 ## How it is built
@@ -136,9 +156,8 @@ Python 3.13 with PySide6. One process, plus Claude Code as a helper program.
 | Panel, reply, Settings, marks | `panel.py`, `reply.py`, `settings_ui.py`, `controls.py`, `sheet.py`, `light.py`, `look.py`, `overlay.py` | Mostly Qt. Fonts, icons and window behavior need work |
 | **Everything that talks to Windows** | `win.py`, and parts of `desktop.py`, `microphone.py`, `glass.py`, `mouse.py`, `startup.py` | **Rewrite** |
 
-Put the Mac code in files of its own, such as `mac.py` beside `win.py`, chosen by `sys.platform`, and leave shared files as
-close to the original as you can. The owner keeps using and changing the Windows version, so improvements should be easy to
-copy from one to the other.
+Mac code stands in files of its own, such as `mac.py` beside `win.py`. Everything else is shared, and there is only one copy of it: this
+repository.
 
 ## What stands in the way
 

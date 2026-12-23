@@ -32,6 +32,16 @@ if len(sys.argv) > 1:
         ImageGrab.grab().save(sys.argv[1])
     else:
         subprocess.run(["/usr/sbin/screencapture", "-x", sys.argv[1]])
+if len(sys.argv) > 1 and Path(sys.argv[1]).exists():
+    import base64
+    import io
+
+    from PIL import Image
+
+    small = Image.open(sys.argv[1]).convert("RGB")
+    small.thumbnail((1024, 768))
+    small.save(buffer := io.BytesIO(), "JPEG", quality=60)
+    print("PICTURE", base64.b64encode(buffer.getvalue()).decode())
 problems = []
 try:  # he asks the one that is open to show himself, and ends. Without one he would stay himself
     again = subprocess.run([sys.executable, "-m", "jarvis"], cwd=ROOT, timeout=60).returncode

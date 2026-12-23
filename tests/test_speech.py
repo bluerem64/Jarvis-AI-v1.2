@@ -33,9 +33,10 @@ class PretendEngine:
 
 
 class PretendCard:
-    """Takes sound in real time, as a sound card does."""
+    """Takes sound in real time, as a sound card does. That has a clock of its own, so it doesn't fall behind when the computer sleeps
+    a little too long after each piece."""
 
-    played, fail, latency, write_available = 0, False, 0.0, 1_000_000
+    played, fail, latency, write_available, busy_until = 0, False, 0.0, 1_000_000, 0.0
 
     def __init__(self, **options):
         if PretendCard.fail:
@@ -50,7 +51,9 @@ class PretendCard:
     def write(self, data):
         if self.stopped:
             raise sounddevice.PortAudioError("Stream is stopped")
-        time.sleep(len(data) / self.rate)
+        now = time.monotonic()
+        self.busy_until = (self.busy_until if now - self.busy_until < 0.2 else now) + len(data) / self.rate
+        time.sleep(max(0.0, self.busy_until - now))
         PretendCard.played += np.count_nonzero(data)
 
 

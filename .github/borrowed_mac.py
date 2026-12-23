@@ -33,6 +33,10 @@ for command in ("route -n get default", "route -n get -inet6 default", "memory_p
     print(f"$ {command}\n{(done.stdout + done.stderr).rstrip()}")
 for name in ("locked", "touched", "processor_load", "memory", "online", "running_for", "heaviest", "battery", "saving_power"):
     print(f"{name}() = {getattr(win, name)()}")
+print("Animations on:", win.animations_on())
+began = time.monotonic()
+[time.sleep(0.04) for _ in range(50)]
+print(f"50 pieces of 0.04 s of sleep took {time.monotonic() - began:.2f} s instead of 2")
 print("Allowed to use the mouse and keyboard:", win.allowed(win.CONTROL))
 
 

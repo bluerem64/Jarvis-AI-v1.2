@@ -20,7 +20,7 @@ from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication
 
 from jarvis import app as app_module
-from jarvis import briefing, config, glass, look, notes, panel, pet, win
+from jarvis import briefing, config, glass, look, notes, overlay, panel, pet, sheet, win
 from jarvis.brain import Confirmation
 from jarvis.config import Settings
 from jarvis.here import MAC
@@ -30,6 +30,8 @@ QT = QApplication.instance() or QApplication([])
 FOLDER = Path(tempfile.mkdtemp())
 config.DATA, config.SETTINGS_FILE = FOLDER, FOLDER / "settings.json"
 glass.grab = lambda x, y, w, h, ratio: np.full((h, w, 3), 90, np.uint8)
+for part in (overlay, panel, pet, sheet):
+    part.animations_on = lambda: True  # whatever this computer is set to. Without them is a test of its own
 CORNERS = {"lower right": [1, 1], "lower left": [0, 1], "upper right": [1, 0], "upper left": [0, 0]}
 
 
