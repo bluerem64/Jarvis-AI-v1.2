@@ -132,6 +132,10 @@ The owner downloads one zip, unzips it and double-clicks **Set up on Windows** o
   macOS from going to sleep by itself, so on battery with the screen off he lets go of it (`win.saving_power`). The owner chose that.
 - How the computer is doing (`locked`, `touched`, `processor_load`, `memory`, `online`, `running_for`, `heaviest`) was tried on a Mac of GitHub's,
   with real keys, clicks and a locked screen.
+- A web server of Python's looks up its own name in the network, and for that macOS asks whether Jarvis may "find devices on local networks".
+  So use `local_server.LocalServer`. `.github/start_him.py` fails if macOS asks anything when he starts.
+- GitHub's Mac wakes programs without a window up to 0.08 s late from every nap, but `Jarvis.app` on time (measured). So tests count how fast
+  he goes quiet without that (`SpeechTest.quiet_within`).
 - Tests: `.venv/bin/python tests/test_mac.py`, and the other `test_*.py`.
 
 ## How it is built
@@ -142,7 +146,7 @@ Python 3.13 with PySide6. One process, plus Claude Code as a helper program.
 |---|---|---|
 | What he understands without the AI | `wording.py` | Works as it is |
 | Instructions, tools, approvals, stopping | `brain.py` | Change the words: "Windows PC", Start menu, key names |
-| Claude on the plan, through Claude Code | `claude_plan.py`, `tool_server.py` | Small changes, below |
+| Claude on the plan, through Claude Code | `claude_plan.py`, `tool_server.py`, `local_server.py` | Small changes, below |
 | Claude and Gemini with a key | `claude_api.py`, `gemini.py` | Should work once the imports do |
 | GPT with a key or a ChatGPT plan, DeepSeek | `responses_api.py`, `chatgpt.py` | Made on the Mac, shared |
 | The pet | `pet.py`, `animals.py` | Made on the Mac, shared |

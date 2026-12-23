@@ -73,8 +73,9 @@ jobs:
         with:
           path: ~\AppData\Local\pip\Cache
           key: pip-windows-${{ hashFiles('**/requirements.txt') }}
+        env:
+          PATH: C:\Program Files\Git\usr\bin;C:\Windows\System32  # it packs with Git's tar and gzip
       - name: It asks first, and a "no" changes nothing
-        if: false
         run: |
           (echo n)| call "My Jarvis (1)\Set up on Windows.bat"
           if not errorlevel 1 exit /b 1
@@ -86,7 +87,6 @@ jobs:
           call "My Jarvis (1)\Set up on Windows.bat" -Unattended || exit /b 1
           if not exist "My Jarvis (1)\Jarvis.lnk" exit /b 1
       - name: Set up a second time, which has nothing to download
-        if: false
         env:
           PIP_NO_INDEX: 1
         run: |
@@ -95,7 +95,6 @@ jobs:
           findstr /c:"Getting" second.txt && exit /b 1
           exit /b 0
       - name: Move the folder and set up again, also without a download
-        if: false
         env:
           PIP_NO_INDEX: 1
         run: |
@@ -106,20 +105,15 @@ jobs:
           findstr /c:"Getting" moved.txt && exit /b 1
           exit /b 0
       - name: Does he start, and does a second start find him
-        if: false
         working-directory: Else & where\Jarvis [2]
         run: .venv\Scripts\python.exe .github\start_him.py "%GITHUB_WORKSPACE%\screen.png"
       - name: All modules load, and the tests for Windows
-        if: false
         working-directory: Else & where\Jarvis [2]
         run: |
           .venv\Scripts\python.exe check.py
           set "result=%errorlevel%"
           type "Jarvis check.md"
           exit /b %result%
-      - name: Why
-        working-directory: My Jarvis (1)
-        run: .venv\Scripts\python.exe .github\why.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
@@ -149,7 +143,6 @@ jobs:
           path: ~/Library/Caches/pip
           key: pip-mac-${{ hashFiles('**/requirements.txt') }}
       - name: It asks first, and a "no" changes nothing
-        if: false
         run: |
           if echo n | "My Jarvis (1)/Set up on Mac.command"; then exit 1; fi
           if "My Jarvis (1)/Set up on Mac.command" < /dev/null; then exit 1; fi
@@ -159,7 +152,6 @@ jobs:
           "My Jarvis (1)/Set up on Mac.command" --unattended
           [ -x "My Jarvis (1)/Jarvis.app/Contents/MacOS/Jarvis" ]
       - name: Set up a second time, which has nothing to download and keeps the app
-        if: false
         env:
           PIP_NO_INDEX: 1
         run: |
@@ -168,7 +160,6 @@ jobs:
           if grep -E "Getting|Making" second.txt; then exit 1; fi
           [ "$before" = "$(codesign -dvvv "My Jarvis (1)/Jarvis.app" 2>&1 | grep CDHash=)" ]
       - name: Move the folder and set up again, also without a download
-        if: false
         env:
           PIP_NO_INDEX: 1
         run: |
@@ -177,11 +168,9 @@ jobs:
           "Else & where/Jarvis [2]/Set up on Mac.command" --unattended | tee moved.txt
           if grep "Getting" moved.txt; then exit 1; fi
       - name: Does he start, and does a second start find him
-        if: false
         working-directory: Else & where/Jarvis [2]
         run: .venv/bin/python .github/start_him.py "$GITHUB_WORKSPACE/screen.png"
       - name: All modules load, and the tests for the Mac
-        if: false
         working-directory: Else & where/Jarvis [2]
         run: |
           result=0
@@ -189,12 +178,9 @@ jobs:
           cat "Jarvis check.md"
           exit $result
       - name: What only a borrowed Mac can be used for - keys, clicks and the lock
-        if: false
+        if: always()
         working-directory: Else & where/Jarvis [2]
         run: .venv/bin/python .github/borrowed_mac.py
-      - name: Why
-        working-directory: My Jarvis (1)
-        run: .venv/bin/python .github/why.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:

@@ -1,5 +1,6 @@
 """Spoken replies, with a pretend sound card. The real voice is checked too once it is installed. Makes no sound."""
 
+import queue
 import sys
 import threading
 import time
@@ -53,7 +54,8 @@ class PretendCard:
             raise sounddevice.PortAudioError("Stream is stopped")
         now = time.monotonic()
         self.busy_until = (self.busy_until if now - self.busy_until < 0.2 else now) + len(data) / self.rate
-        time.sleep(max(0.0, self.busy_until - now))
+        if self.busy_until > now:
+            time.sleep(self.busy_until - now)
         PretendCard.played += np.count_nonzero(data)
 
 
@@ -62,13 +64,46 @@ class SpeechTest(unittest.TestCase):
         PretendCard.played, PretendCard.fail = 0, False
         self.enterContext(mock.patch.object(sounddevice, "OutputStream", PretendCard))
         self.playing, self.messages, self.talking = [], [], False
+        self.changed_at = self.overslept = 0.0
+        self.enterContext(mock.patch.object(time, "sleep", self.nap))
         self.engine = PretendEngine()
-        self.speaker = Speaker(lambda level: None, self.playing.append, self.messages.append,
+        self.speaker = Speaker(lambda level: None, self.on_playing, self.messages.append,
                                lambda: self.talking, self.engine)
+        self.enterContext(mock.patch.object(self.speaker._clips, "get", self.next_clip))
 
     def tearDown(self):
         self.speaker.stop()
         self.quiet()  # or its last sound would count in the next test
+
+    def on_playing(self, playing):
+        self.changed_at = time.monotonic()
+        self.playing.append(playing)
+
+    # Some computers wake a program up to 0.08 s late from every nap, as GitHub's Mac does with all that have no window of their own. That
+    # is no delay of Jarvis's, so the time he takes to go quiet is counted without it.
+
+    def nap(self, seconds, sleep=time.sleep):
+        due = time.monotonic() + seconds
+        sleep(seconds)
+        self.was_due(due)
+
+    def next_clip(self, timeout=None):
+        due = time.monotonic() + (timeout or 0)
+        try:
+            return queue.Queue.get(self.speaker._clips, timeout=timeout)
+        except queue.Empty:
+            self.was_due(due)
+            raise
+
+    def was_due(self, due):
+        if threading.current_thread() is self.speaker._player:
+            self.overslept += max(0.0, time.monotonic() - due)
+
+    def quiet_within(self, seconds, begin):
+        self.overslept, started = 0.0, time.monotonic()
+        begin()
+        self.until(lambda: self.playing == [True, False])
+        self.assertLess(self.changed_at - started - self.overslept, seconds)
 
     def ready(self):
         self.speaker.prepare()
@@ -128,7 +163,7 @@ class SpeechTest(unittest.TestCase):
 
             def close(self): closed.append(threading.current_thread())
 
-        with (mock.patch.object(sounddevice, "OutputStream", Card), mock.patch.object(speech, "GONE_SECONDS", 0.3),
+        with (mock.patch.object(sounddevice, "OutputStream", Card), mock.patch.object(speech, "GONE_SECONDS", 0.6),
               mock.patch.object(speech, "MAC", True)):
             self.ready()
             self.speaker.say("One sentence. Another sentence.")
@@ -185,11 +220,7 @@ class SpeechTest(unittest.TestCase):
         self.speaker.begin()
         self.speaker.add("One sentence here. Two sentences here. Three sentences here. ")
         self.until(lambda: PretendCard.played)
-        self.speaker.stop()
-        self.assertFalse(self.speaker.speaking)
-        started = time.monotonic()
-        self.until(lambda: not self.speaker._sounding)
-        self.assertLess(time.monotonic() - started, 0.15)
+        self.quiet_within(0.15, lambda: (self.speaker.stop(), self.assertFalse(self.speaker.speaking)))
         self.assertLess(PretendCard.played, RATE // 2)
         self.speaker.add("More of the old reply. And more. ")
         self.speaker.flush()
@@ -210,11 +241,8 @@ class SpeechTest(unittest.TestCase):
         self.until(lambda: PretendCard.played == RATE // 2)
         time.sleep(0.05)
         self.assertTrue(self.speaker.audible())
-        self.speaker.stop()
-        started = time.monotonic()
-        self.until(lambda: not self.speaker._sounding)
-        self.assertLess(time.monotonic() - started, 0.2)
-        self.assertEqual(self.playing, [True, False])
+        self.quiet_within(0.2, self.speaker.stop)
+        self.assertFalse(self.speaker._sounding)
 
     def test_waits_for_the_person_to_finish(self):
         self.ready()
@@ -234,10 +262,7 @@ class SpeechTest(unittest.TestCase):
         self.speaker.say("First part, second part.")
         self.speaker.say("And one more.")
         self.until(lambda: PretendCard.played > 1.7 * RATE)
-        self.talking = True
-        started = time.monotonic()
-        self.until(lambda: self.playing == [True, False])
-        self.assertLess(time.monotonic() - started, 0.1)
+        self.quiet_within(0.1, lambda: setattr(self, "talking", True))
         before = PretendCard.played
         time.sleep(0.3)
         self.assertEqual(PretendCard.played, before)  # silent, but not finished

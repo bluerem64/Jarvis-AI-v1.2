@@ -42,6 +42,13 @@ def spin(seconds=0.05):
         time.sleep(0.002)
 
 
+def until(condition, seconds=4.0):
+    """For what comes after a while, which is longer on a computer that has much to do."""
+    end = time.monotonic() + seconds
+    while not condition() and time.monotonic() < end:
+        spin(0.01)
+
+
 def mouse(widget, kind, at: QPoint, button=Qt.MouseButton.LeftButton):
     kinds = {"press": QEvent.Type.MouseButtonPress, "move": QEvent.Type.MouseMove, "release": QEvent.Type.MouseButtonRelease,
              "double": QEvent.Type.MouseButtonDblClick}
@@ -529,7 +536,7 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.seen(), (True, True, False))
         with mock.patch.object(app_module.QCursor, "pos", return_value=self.app.panel.pos() + QPoint(3, 3)):
             self.app._leave()  # in an empty part of the window it doesn't count
-            spin(0.5)
+            until(lambda: not self.app.panel.isVisible())
         self.assertEqual(self.seen(), (True, False, False))  # the conversation goes, he stays
 
     def test_leaves_after_a_call_when_listening_is_turned_off(self):
@@ -553,7 +560,7 @@ class AppTest(unittest.TestCase):
             self.assertEqual((self.seen()[1], self.app.leaving.isActive()), (True, True))  # he looks again when he has finished
             self.app.speaker.speaking = False
             self.app._leave()
-            spin(1.3)
+            until(lambda: not self.app.panel.isVisible())
         self.assertEqual(self.seen(), (True, False, False))
 
     def test_clicks_and_the_shortcut(self):
@@ -855,6 +862,7 @@ class AppTest(unittest.TestCase):
                 mock.patch.object(app_module.time, "monotonic", lambda: now() + later):
             self.app._leave()
         spin(0.5)
+        until(lambda: not self.app.panel.fading)
         return self.app.panel.isVisible()
 
     def test_a_timer_stays_until_it_is_seen(self):
@@ -1116,9 +1124,7 @@ class AppTest(unittest.TestCase):
         self.assertEqual((self.brain.submit.called, self.app.pet.finish.wears), (True, "collar"))
 
     def until(self, condition, seconds=4.0):
-        end = time.monotonic() + seconds
-        while not condition() and time.monotonic() < end:
-            spin(0.01)
+        until(condition, seconds)
         self.assertTrue(condition())
 
     def test_a_report_with_a_card(self):

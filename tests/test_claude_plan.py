@@ -17,6 +17,7 @@ from jarvis import config
 from jarvis.brain import HALTED
 from jarvis.claude_plan import ClaudePlanBrain
 from jarvis.config import Settings
+from jarvis.tool_server import ToolServer
 
 STAND_IN = str(Path(__file__).with_name("fake_claude_code.py"))
 LIMITS = {"status": "allowed", "isUsingOverage": False, "unifiedWindows": {
@@ -53,6 +54,11 @@ class ClaudePlanTest(BrainTestCase):
         """What Claude was told after each tool call, as (texts, number of images, is_error)."""
         return [([p["text"] for p in r["content"] if p["type"] == "text"],
                  sum(p["type"] == "image" for p in r["content"]), r["isError"]) for r in self.recorded("result")]
+
+    def test_starts_without_a_look_into_the_network(self):
+        """Python's own web server looks up its name there, and for that a Mac asks the owner about "devices on local networks"."""
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("he looked")):
+            ToolServer([], lambda name, about: None).close()
 
     def test_answer_and_safe_launch(self):
         with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "would-be-billed", "CLAUDE_CODE_SESSION_ID": "x"}):

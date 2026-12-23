@@ -18,11 +18,13 @@ import threading
 import time
 import uuid
 import webbrowser
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import httpx2 as httpx
 import keyring
+
+from .local_server import LocalServer
 
 log = logging.getLogger("jarvis")
 
@@ -236,7 +238,7 @@ def _kept(tokens: dict, before: dict) -> dict:
     }
 
 
-class _Callback(HTTPServer):
+class _Callback(LocalServer):
     """Waits on this computer only for the browser to come back from OpenAI."""
 
     def __init__(self, state: str) -> None:

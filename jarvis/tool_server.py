@@ -8,9 +8,11 @@ import json
 import secrets
 import threading
 from collections.abc import Callable
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from socketserver import ThreadingMixIn
 
 from .brain import Image, Outcome
+from .local_server import LocalServer
 
 
 class ToolServer:
@@ -76,7 +78,7 @@ class ToolServer:
         self._http.server_close()
 
 
-class _QuietServer(ThreadingHTTPServer):
+class _QuietServer(ThreadingMixIn, LocalServer):
     daemon_threads = True
 
     def handle_error(self, _request, _client_address) -> None:

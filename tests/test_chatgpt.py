@@ -123,7 +123,8 @@ class ChatGPTTest(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def sign_in(self):
-        return chatgpt.sign_in(self.openai.visit)
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("for this a Mac asks about devices on local networks")):
+            return chatgpt.sign_in(self.openai.visit)
 
     def test_first_and_second_time(self):
         self.assertFalse(chatgpt.account()[0])
