@@ -1,0 +1,14 @@
+# Private: settings, log, what Jarvis remembers. Also his voice files, which he downloads himself
+data/
+*.log
+.env
+
+# Made on this computer, for this computer
+.venv/
+.python/
+Jarvis.app/
+.DS_Store
+__pycache__/
+*.pyc
+*.lnk
+*.zip
