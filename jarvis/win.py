@@ -515,12 +515,14 @@ def create(kind: str, interface: str) -> ctypes.c_void_p:
     return com
 
 
-def make_shortcut(file: str, program: str, arguments: str, folder: str) -> None:
+def make_shortcut(file: str, program: str, arguments: str, folder: str, icon: str = "") -> None:
     """A .lnk file, like those on the desktop."""
     link, saver = create("00021401-0000-0000-C000-000000000046", "000214F9-0000-0000-C000-000000000046"), ctypes.c_void_p()
     try:
         for method, text in ((20, program), (11, arguments), (9, folder)):
             call(link, method, w.LPCWSTR(text))
+        if icon:
+            call(link, 17, w.LPCWSTR(icon), ctypes.c_int(0))
         call(link, 0, ctypes.pointer(GUID("0000010B-0000-0000-C000-000000000046")), ctypes.pointer(saver))
         call(saver, 6, w.LPCWSTR(file), w.BOOL(True))
         call(saver, 2)

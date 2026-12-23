@@ -1,0 +1,188 @@
+# Sets Jarvis up from scratch on a Windows PC and a Mac that GitHub lends out, and runs his tests there.
+#
+# In a private repository these minutes come out of a monthly allowance, and a Mac's cost about ten times as much as Linux's. So this
+# runs only for pull requests and by hand, an older run ends when a newer one starts, and nothing expensive starts before the quick check
+# has passed. tests/live_*.py never run here: they need a real screen, sound or someone's Claude plan.
+name: Windows and Mac
+
+on:
+  pull_request:
+    paths-ignore: ["**.md", LICENSE]
+  workflow_dispatch:
+    inputs:
+      system:
+        description: Which computer
+        type: choice
+        options: [both, windows, mac]
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-and-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  quick:
+    name: Quick check of the files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m compileall -q jarvis tests tools windows mac check.py .github
+      - run: python3 tests/test_download.py
+      - run: bash -n "Set up on Mac.command" && bash -n "Check Jarvis.command"
+
+  windows:
+    name: Windows
+    needs: quick
+    if: github.event_name == 'pull_request' || inputs.system != 'mac'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: cmd  # with the Windows PowerShell 5.1 that the setup itself starts. Nothing newer is on the owner's PC
+    env:
+      PATH: C:\Windows\System32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0
+    steps:
+      - name: Make it like a new PC, without Python and Visual C++
+        run: |
+          for %%f in (msvcp140 msvcp140_1 msvcp140_2 msvcp140_atomic_wait msvcp140_codecvt_ids vcruntime140 vcruntime140_1 vcomp140 concrt140) do (
+            if exist C:\Windows\System32\%%f.dll (
+              takeown /f C:\Windows\System32\%%f.dll >nul
+              icacls C:\Windows\System32\%%f.dll /grant "%USERNAME%":F >nul
+              ren C:\Windows\System32\%%f.dll %%f.dll.away
+            )
+          )
+          dir /b C:\Windows\System32\msvcp140* C:\Windows\System32\vcruntime140*
+          where python && exit /b 1
+          exit /b 0
+      - name: Unzip what GitHub gives for "Download ZIP"
+        run: |
+          "C:\Program Files\GitHub CLI\gh.exe" api repos/%GITHUB_REPOSITORY%/zipball/%GITHUB_SHA% > code.zip || exit /b 1
+          mkdir unzipped && tar -xf code.zip -C unzipped || exit /b 1
+          for /d %%d in (unzipped\*) do move "%%d" "My Jarvis (1)" || exit /b 1
+          dir "My Jarvis (1)"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~\AppData\Local\pip\Cache
+          key: pip-windows-${{ hashFiles('**/requirements.txt') }}
+      - name: It asks first, and a "no" changes nothing
+        run: |
+          (echo n)| call "My Jarvis (1)\Set up on Windows.bat"
+          if not errorlevel 1 exit /b 1
+          if exist "My Jarvis (1)\.python" exit /b 1
+          if exist "My Jarvis (1)\.venv" exit /b 1
+          exit /b 0
+      - name: Set up
+        run: |
+          call "My Jarvis (1)\Set up on Windows.bat" -Unattended || exit /b 1
+          if not exist "My Jarvis (1)\Jarvis.lnk" exit /b 1
+      - name: Set up a second time, which has nothing to download
+        env:
+          PIP_NO_INDEX: 1
+        run: |
+          call "My Jarvis (1)\Set up on Windows.bat" -Unattended > second.txt || (type second.txt & exit /b 1)
+          type second.txt
+          findstr /c:"Getting" second.txt && exit /b 1
+          exit /b 0
+      - name: Move the folder and set up again, also without a download
+        env:
+          PIP_NO_INDEX: 1
+        run: |
+          mkdir "Else & where"
+          move "My Jarvis (1)" "Else & where\Jarvis [2]" || exit /b 1
+          call "Else & where\Jarvis [2]\Set up on Windows.bat" -Unattended > moved.txt || (type moved.txt & exit /b 1)
+          type moved.txt
+          findstr /c:"Getting" moved.txt && exit /b 1
+          exit /b 0
+      - name: Does he start, and does a second start find him
+        working-directory: Else & where\Jarvis [2]
+        run: .venv\Scripts\python.exe .github\start_him.py "%GITHUB_WORKSPACE%\screen.png"
+      - name: All modules load, and the tests for Windows
+        working-directory: Else & where\Jarvis [2]
+        run: |
+          .venv\Scripts\python.exe check.py
+          set "result=%errorlevel%"
+          type "Jarvis check.md"
+          exit /b %result%
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: windows
+          path: screen.png
+          retention-days: 3
+          if-no-files-found: ignore
+
+  mac:
+    name: Mac with Apple silicon
+    needs: quick
+    if: github.event_name == 'pull_request' || inputs.system != 'windows'
+    runs-on: macos-26
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Unzip what GitHub gives for "Download ZIP"
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/zipball/$GITHUB_SHA" > code.zip
+          ditto -x -k code.zip unzipped  # as a double-click does
+          mv unzipped/* "My Jarvis (1)"
+          ls -l "My Jarvis (1)"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/Library/Caches/pip
+          key: pip-mac-${{ hashFiles('**/requirements.txt') }}
+      - name: It asks first, and a "no" changes nothing
+        run: |
+          if echo n | "My Jarvis (1)/Set up on Mac.command"; then exit 1; fi
+          if "My Jarvis (1)/Set up on Mac.command" < /dev/null; then exit 1; fi
+          [ ! -e "My Jarvis (1)/.python" ] && [ ! -e "My Jarvis (1)/.venv" ]
+      - name: Set up
+        run: |
+          "My Jarvis (1)/Set up on Mac.command" --unattended
+          [ -x "My Jarvis (1)/Jarvis.app/Contents/MacOS/Jarvis" ]
+      - name: Set up a second time, which has nothing to download and keeps the app
+        env:
+          PIP_NO_INDEX: 1
+        run: |
+          before="$(codesign -dvvv "My Jarvis (1)/Jarvis.app" 2>&1 | grep CDHash=)"
+          "My Jarvis (1)/Set up on Mac.command" --unattended | tee second.txt
+          if grep -E "Getting|Making" second.txt; then exit 1; fi
+          [ "$before" = "$(codesign -dvvv "My Jarvis (1)/Jarvis.app" 2>&1 | grep CDHash=)" ]
+      - name: Move the folder and set up again, also without a download
+        env:
+          PIP_NO_INDEX: 1
+        run: |
+          mkdir "Else & where"
+          mv "My Jarvis (1)" "Else & where/Jarvis [2]"
+          "Else & where/Jarvis [2]/Set up on Mac.command" --unattended | tee moved.txt
+          if grep "Getting" moved.txt; then exit 1; fi
+      - name: Does he start, and does a second start find him
+        working-directory: Else & where/Jarvis [2]
+        run: .venv/bin/python .github/start_him.py "$GITHUB_WORKSPACE/screen.png"
+      - name: All modules load, and the tests for the Mac
+        working-directory: Else & where/Jarvis [2]
+        run: |
+          result=0
+          .venv/bin/python check.py || result=$?
+          cat "Jarvis check.md"
+          exit $result
+      - name: What only a borrowed Mac can be used for - keys, clicks and the lock
+        if: always()
+        working-directory: Else & where/Jarvis [2]
+        run: .venv/bin/python .github/borrowed_mac.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: mac
+          path: screen.png
+          retention-days: 3
+          if-no-files-found: ignore

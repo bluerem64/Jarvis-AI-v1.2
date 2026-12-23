@@ -469,12 +469,13 @@ def touched() -> int:
 
 
 def online() -> bool:
-    return "gateway:" in _ask("/sbin/route", "-n", "get", "default")
+    """Whether there is a way out. Through a VPN that way often has no gateway, only an interface."""
+    return "interface:" in _ask("/sbin/route", "-n", "get", "default")
 
 
 def running_for() -> float:
-    """Seconds since the Mac was started."""
-    return float(NSProcessInfo.processInfo().systemUptime())
+    """Seconds since the Mac was started, also those it slept. (`systemUptime` leaves them out, which on a laptop is most of them.)"""
+    return time.clock_gettime(time.CLOCK_MONOTONIC_RAW)
 
 
 def heaviest(count: int = 5) -> list[tuple[str, int]]:

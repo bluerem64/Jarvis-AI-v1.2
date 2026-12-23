@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent
 REPORT = ROOT / "Jarvis check.md"
 WINDOWS = sys.platform == "win32"
 PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if WINDOWS else "bin/python")
+SETUP = f'"Set up on {"Windows" if WINDOWS else "Mac"}"'
 TEST_SECONDS = 300
 SAFE_SETTINGS = ("connection", "model", "gemini_model", "gpt_model", "chatgpt_model", "deepseek_model", "effort", "action_speed",
                  "voice_model", "always_listen", "speak_replies", "speak_voice", "mouse_style", "shape", "pet_finish", "pet_size", "pet_outfit",
@@ -42,9 +43,11 @@ for line in Path("requirements.txt").read_text("utf-8").splitlines():
 IMPORTS = """
 import importlib, sys, traceback
 from pathlib import Path
+import jarvis
+under_windows_names = getattr(jarvis, "MADE_FOR_MAC", {}).values()  # on a Mac, loading these by their own name would be a second copy
 for file in sorted(Path("jarvis").glob("*.py")):
-    if file.stem.startswith("__") or file.stem == "mac" or file.stem.startswith("mac_") or sys.platform != "darwin" and "mac" in file.stem:
-        continue  # on a Mac they are loaded under the Windows names
+    if file.stem.startswith("__") or file.stem in under_windows_names or file.stem.startswith("mac") and sys.platform != "darwin":
+        continue
     try:
         importlib.import_module(f"jarvis.{file.stem}")
     except BaseException:
@@ -160,9 +163,9 @@ def main() -> int:
     print("Looking Jarvis over. This takes a few minutes. Nothing is clicked, played or downloaded.\n")
     add("The computer", f"{platform.platform()}\n{platform.machine()}, {os.cpu_count()} cores\n{time.strftime('%Y-%m-%d %H:%M')}")
     if not PYTHON.exists():
-        add("Python", "There is no .venv folder, so his packages aren't installed. See the end of README.md.")
+        add("Python", f"There is no .venv folder, so his packages aren't installed. {SETUP} gets them.")
         REPORT.write_text("\n".join(report), "utf-8")
-        print("His packages aren't installed yet. See the end of README.md.")
+        print(f"His packages aren't installed yet. Double-click {SETUP} first.")
         return 1
     print("Packages and files...")
     with ThreadPoolExecutor(3) as pool:

@@ -1,6 +1,8 @@
 """The Mac's own parts, without touching the mouse, the keyboard or the microphone."""
 
 import contextlib
+import re
+import socket
 import subprocess
 import sys
 import threading
@@ -266,7 +268,7 @@ class SettleTest(unittest.TestCase):
         self.assertTrue(desktop.changed(a, b))
 
 
-class SoundTest(unittest.TestCase):
+class ResamplerTest(unittest.TestCase):
     def test_other_rates_become_16_khz(self):
         for rate in (16_000, 24_000, 44_100, 48_000):
             with self.subTest(rate=rate):
@@ -279,7 +281,6 @@ class SoundTest(unittest.TestCase):
                 self.assertAlmostEqual(strength[440], 1, delta=0.03)  # 1 Hz for each step
                 strength[430:450] = 0
                 self.assertLess(strength.max(), 0.02)  # what is too high is gone, not folded down
-
 
 
 class SoundTest(unittest.TestCase):
@@ -306,6 +307,70 @@ class SoundTest(unittest.TestCase):
                                ("Now drawing from 'AC Power'\n", (None, True))):
             with mock.patch.object(win.subprocess, "run", return_value=mock.Mock(stdout=said)):
                 self.assertEqual(win.battery(), expected)
+
+
+class HowItIsDoingTest(unittest.TestCase):
+    """The Mac's real answers, each compared with another way to find out. Nothing is pressed or locked: .github/borrowed_mac.py does that."""
+
+    def sysctl(self, name):
+        return subprocess.run(["/usr/sbin/sysctl", "-n", name], capture_output=True, text=True, check=True).stdout
+
+    def test_processor(self):
+        self.assertTrue(0 <= win.processor_load() <= 100)
+        for idle, load in (("0.0", 100), ("100.0", 0), ("92.31", 7.69)):
+            said = f"CPU usage: 9.9% user, 9.9% sys, 80.2% idle\nCPU usage: 3.84% user, 3.84% sys, {idle}% idle\n"
+            with mock.patch.object(win, "_ask", return_value=said):  # the first is about the time since the start
+                self.assertAlmostEqual(win.processor_load(), load)
+        with mock.patch.object(win, "_ask", return_value=""):
+            self.assertRaises(OSError, win.processor_load)
+
+    def test_memory(self):
+        used, total = win.memory()
+        self.assertEqual(total, int(self.sysctl("hw.memsize")))
+        self.assertTrue(0 < used < 100, used)
+
+    def test_running_for(self):
+        """It counts the time the Mac slept too."""
+        started = int(self.sysctl("kern.boottime").split("sec = ")[1].split(",")[0])
+        self.assertAlmostEqual(win.running_for(), time.time() - started, delta=60)
+
+    def test_online(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as way:
+            try:
+                way.connect(("192.0.2.1", 9))  # only looks for the way, and sends nothing
+                there = True
+            except OSError:
+                there = False
+        self.assertEqual(win.online(), there)
+        for said, expected in (("   route to: default\n    gateway: 192.168.1.1\n  interface: en0\n", True),
+                               ("   route to: default\n  interface: utun4\n      flags: <UP,DONE,CLONING,STATIC>\n", True),  # through a VPN
+                               ("", False)):  # "route: writing to routing socket: not in table" is an error
+            with mock.patch.object(win, "_ask", return_value=said):
+                self.assertEqual(win.online(), expected)
+
+    def test_heaviest(self):
+        found = win.heaviest(5)
+        self.assertEqual(len(found), 5)
+        self.assertEqual(found, sorted(found, key=lambda entry: -entry[1]))
+        self.assertTrue(all(name and "/" not in name and 0 < size <= win.memory()[1] for name, size in found), found)
+        said = "  2048 /Applications/Some App.app/Contents/MacOS/Some App\n  1024 /sbin/launchd\n" \
+               " 4096 /Applications/Some App.app/Contents/Frameworks/Some App Helper.app/Contents/MacOS/Some App Helper\n"
+        with mock.patch.object(win, "_ask", return_value=said):
+            self.assertEqual(win.heaviest(), [("Some App", 6144 * 1024), ("launchd", 1024 * 1024)])
+
+    def test_heaviest_knows_whole_names(self):
+        """`ps` can cut off what doesn't fit in a line of 80 letters."""
+        everything = dict(win.heaviest(10_000))
+        paths = subprocess.run(["/bin/ps", "-axwwo", "comm="], capture_output=True, text=True).stdout.splitlines()
+        whole = {part for path in paths for part in (path.strip().rpartition("/")[2], *re.findall(r"/([^/]+)\.app/", path))}
+        self.assertLess(len(set(everything) - whole), 5, sorted(set(everything) - whole))  # some may have ended in between
+
+    def test_lock_and_touch_can_be_asked(self):
+        self.assertIs(win.locked(), False)
+        self.assertIsInstance(win.touched(), int)
+        for about, locked in ((None, False), ({}, False), ({"CGSSessionScreenIsLocked": 1}, True)):
+            with mock.patch.object(win.Quartz, "CGSessionCopyCurrentDictionary", lambda: about):
+                self.assertIs(win.locked(), locked)
 
 
 class PowerTest(unittest.TestCase):
