@@ -4,11 +4,13 @@ Only the AI is a stand-in. It gets the pictures, and they show whether he has se
 Never run this where someone works: it covers the screen.
 """
 
+import atexit
 import base64
 import io
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -17,14 +19,45 @@ if not os.environ.get("GITHUB_ACTIONS"):
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PIL import Image
-from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtCore import QPoint, QRect, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QWidget
+
+BACK, MESSAGE = (64, 72, 96), (240, 200, 40)
+
+
+def message_place(area: QRect) -> QRect:
+    return QRect(area.right() - 380, area.bottom() - 220, 340, 110)
+
+
+def plain(color: tuple, place: QRect) -> QWidget:
+    window = QWidget(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
+    window.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
+    window.setStyleSheet("background: rgb(%d, %d, %d)" % color)
+    window.setGeometry(place)
+    return window
+
+
+def another_program(switch: Path) -> None:
+    """What he watches has to belong to someone else: on a Mac, nothing that his own program shows is in his pictures.
+    The message is there as long as the file is."""
+    app = QApplication([])
+    area = app.primaryScreen().geometry()
+    back, message = plain(BACK, area), plain(MESSAGE, message_place(area))
+    back.show()
+    timer = QTimer(interval=50, timeout=lambda: message.setVisible(switch.exists()))
+    timer.start()
+    QTimer.singleShot(180_000, app.quit)
+    app.exec()
+
+
+if sys.argv[1:2] == ["--show"]:
+    another_program(Path(sys.argv[2]))
+    raise SystemExit
 
 from jarvis import lens, pet, watch, win
 from jarvis.here import MAC
 
 problems, asked, news = [], [], []
-BACK, MESSAGE = (64, 72, 96), (240, 200, 40)
 
 
 def expect(what: str, good: bool) -> None:
@@ -40,15 +73,6 @@ def spin(seconds: float, until=lambda: False) -> float:
         app.processEvents()
         time.sleep(0.01)
     return time.monotonic() - begun
-
-
-def plain(color: tuple, place: QRect) -> QWidget:
-    window = QWidget(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
-    window.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
-    window.setStyleSheet("background: rgb(%d, %d, %d)" % color)
-    window.setGeometry(place)
-    window.show()
-    return window
 
 
 def shows(picture: str, at: QPoint, color: tuple) -> bool:
@@ -73,10 +97,14 @@ if MAC and not win.allowed(win.SCREEN):
 display = win.monitors()[0]
 area = app.primaryScreen().geometry()
 everything = (display.left, display.top, display.left + display.width, display.top + display.height)
-back = plain(BACK, area)
+switch = Path(tempfile.mkdtemp()) / "message"
+other = subprocess.Popen([sys.executable, __file__, "--show", str(switch)])
+atexit.register(other.kill)
+spin(6)
 mark = lens.Lens()
 mark.appear(area.topLeft() + QPoint(300, 300))
-spin(3)
+spin(1)
+expect("the other program is there", other.poll() is None and shows(watch.sharp(everything), area.center(), BACK))
 
 begun = time.monotonic()
 for _ in range(10):
@@ -88,8 +116,8 @@ lookout.start(watch.begin("A message has come", display, 1, everything, again=Tr
 spin(8)
 expect("nothing is asked while nothing happens", not asked)
 
-place = QRect(area.right() - 380, area.bottom() - 220, 340, 110)
-message = plain(MESSAGE, place)
+place = message_place(area)
+switch.touch()
 took = spin(15, lambda: news)
 expect(f"he notices a message, after {took:.1f} seconds", bool(news))
 if asked:
@@ -98,12 +126,12 @@ if asked:
     expect("its last one shows the message", shows(asked[0][-1], middle, MESSAGE))
     expect("his own sign isn't in it", shows(asked[0][-1], QPoint(300, 300), BACK))
 
-message.hide()
+switch.unlink()
 spin(watch.SOONEST + 5)  # that it went is a change, too
 asked.clear(), news.clear()
-message.show()
+switch.touch()
 spin(5)  # as long as Windows shows its own
-message.hide()
+switch.unlink()
 spin(watch.SOONEST + 10, lambda: news)
 expect("he notices one that goes again by itself", any(shows(picture, place.center() - area.topLeft(), MESSAGE) for pictures in asked for picture in pictures))
 lookout.stop()
@@ -122,5 +150,6 @@ if len(sys.argv) > 1:  # his sign, as people see it. Usually no picture of the s
         from PIL import ImageGrab
 
         ImageGrab.grab((area.x() + 420, area.y() + 140, area.x() + 840, area.y() + 460)).save(sys.argv[1])
-print(*(problems or ["He sees what comes up."]), sep="\n")
+other.kill()
+print(*(problems or ["He sees what comes up."]), sep="\n", flush=True)
 os._exit(bool(problems))
