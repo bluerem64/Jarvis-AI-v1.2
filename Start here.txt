@@ -1,0 +1,89 @@
+START HERE
+==========
+
+Jarvis runs on Windows and on a Mac. Everything for both is in this folder.
+You only double-click ONE file:
+
+    On Windows:   Set up on Windows
+    On a Mac:     Set up on Mac
+
+He then says what he needs to download and how big it is, and asks you first.
+After that he starts by himself. This is only needed once.
+
+Nobody has paid Microsoft or Apple to vouch for Jarvis, so both show a warning
+the first time. Go past it only if you got this download from the Jarvis page
+on GitHub yourself. If someone sent it to you, get your own from there instead.
+
+
+ON WINDOWS
+----------
+You need Windows 11, or Windows 10 with its updates.
+
+ 1. Find the zip file you downloaded. Right-click it and choose Properties.
+    If there is a box "Unblock" at the bottom, tick it. Click OK.
+ 2. Right-click the zip file again, choose "Extract All", and click Extract.
+ 3. Move the new folder to where it should stay. A good place is your own
+    folder (C:\Users\ and your name). Not one that OneDrive looks after, as
+    it would copy all of Jarvis to the internet.
+ 4. Open the folder and double-click "Set up on Windows".
+ 5. Type y and press Enter. It takes a few minutes. Then Jarvis starts.
+
+From then on, double-click the shortcut "Jarvis" in that folder. You can copy
+the shortcut to your desktop.
+
+What Windows may show:
+
+ - "Windows protected your PC": click "More info", then "Run anyway".
+ - "Open File - Security Warning": click "Run".
+ - "Smart App Control blocked ...": this protection makes no exceptions, so
+   Jarvis can't run while it is on. You find it in the app Windows Security,
+   under "App & browser control". Whether to turn it off is your decision: the
+   PC is then less protected against other programs too. On an up-to-date
+   Windows 11 you can turn it on again later. On an older one that takes a new
+   installation of Windows.
+
+
+ON A MAC
+--------
+You need a Mac with Apple silicon (M1 or newer) and macOS 14 or newer.
+
+ 1. If you see a zip file in your Downloads, double-click it. Safari may
+    already have done that, and then there is just a folder.
+ 2. Move the folder to where it should stay. A good place is your home folder.
+    Do this first: if you move it later, the Mac asks for all permissions
+    again.
+ 3. Open the folder and double-click "Set up on Mac". The Mac says that Apple
+    could not verify it. Click "Done", and NOT "Move to Trash".
+ 4. Open System Settings, click "Privacy & Security", and scroll down to
+    "Security". Next to "Set up on Mac" click "Open Anyway", confirm with your
+    password or Touch ID, and click "Open Anyway" or "Open" once more. That
+    button is there for about an hour. If it is gone, do step 3 again.
+ 5. If a window asks to install Apple's "Command Line Tools", click Install and
+    wait until it is done. Then double-click "Set up on Mac" again.
+ 6. If the Mac asks whether Terminal may use the folder, click Allow.
+ 7. Type y and press Return. It takes a few minutes. Then Jarvis starts.
+ 8. Jarvis's own Settings opens. Click "Allow" next to each permission and turn
+    on the switch next to Jarvis. After "See the screen", click "Reopen Jarvis".
+
+From then on, double-click "Jarvis" in that folder.
+
+If "Set up on Mac" still doesn't open: open the app Terminal, type the word
+bash and a space, drag the file "Set up on Mac" into the window, and press
+Return.
+
+
+ON BOTH
+-------
+ - Jarvis uses your own Claude plan through Claude Code. If you don't have that
+   yet, get it from https://claude.com/code
+   Then click "Sign in" in Jarvis's Settings.
+ - The first time he listens, he downloads what he needs to understand speech
+   (about 480 MB). That takes some minutes, and happens only once.
+ - You already have Jarvis, and this is a newer one? Quit the old one, and copy
+   the folder "data" from the old folder into the new one. It has your settings,
+   notes and timers.
+ - You moved the folder? Double-click the setup file again.
+ - Something is wrong? Double-click "Check Jarvis". It writes a report without
+   anything private, which Claude Code or Codex can repair him with.
+
+"README.md" tells you what you can say to him.

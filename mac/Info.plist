@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>local.jarvis.desktop</string>
+    <key>CFBundleName</key><string>Jarvis</string>
+    <key>CFBundleDisplayName</key><string>Jarvis</string>
+    <key>CFBundleExecutable</key><string>Jarvis</string>
+    <key>CFBundleIconFile</key><string>Jarvis</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Jarvis listens for his name and for what you ask. The sound stays on this Mac.</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>Jarvis looks at the screen when you ask him something, and for the glass of his panel.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>Jarvis's own folder is in there.</string>
+    <key>NSDesktopFolderUsageDescription</key><string>Jarvis's own folder is in there.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>Jarvis's own folder is in there.</string>
+</dict>
+</plist>

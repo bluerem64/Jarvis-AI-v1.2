@@ -1,0 +1,9 @@
+# The same line endings on every computer, whatever its own Git settings say. macOS can't start a .command file with Windows line
+# endings, and Windows' command window can stumble over a .bat file without them.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.command text eol=lf
+
+*.ico binary
+*.npz binary
+*.png binary
