@@ -41,12 +41,13 @@ class Provider:
     setting: str  # where the person's choice of model is kept
     sharp: bool = False  # it can be asked to look at pictures in full detail
     grouped: bool = False  # it only takes tools in a named group
+    light: str = ""  # the small model for a first look at what has changed on the screen
 
 
 PROVIDERS = {
-    "gpt": Provider("GPT", "OpenAI", "https://api.openai.com/v1", "openai", GPT_MODELS, "gpt_model", sharp=True),
+    "gpt": Provider("GPT", "OpenAI", "https://api.openai.com/v1", "openai", GPT_MODELS, "gpt_model", sharp=True, light="gpt-6-luna"),
     "chatgpt_plan": Provider("GPT", "OpenAI", "https://api.openai.com/v1", "", GPT_MODELS, "chatgpt_model", sharp=True,
-                             grouped=True),
+                             grouped=True, light="gpt-6-luna"),
     "deepseek": Provider("DeepSeek", "DeepSeek", "https://api.deepseek.com", "deepseek", DEEPSEEK_MODELS, "deepseek_model"),
 }
 
@@ -131,7 +132,7 @@ class ResponsesBrain(Brain):
 
     def __init__(self, settings, desktop, ui, url: str = "", key: str = "") -> None:
         self.provider = PROVIDERS[settings.connection]
-        self.name = self.provider.name
+        self.name, self.light_model = self.provider.name, self.provider.light
         self._url, self._fixed_key = url or self.provider.url, key
         self._http = httpx.Client(timeout=httpx.Timeout(120.0, connect=15.0), limits=httpx.Limits(keepalive_expiry=60))
         self._used_key = self._rejected_key = ""
@@ -139,8 +140,11 @@ class ResponsesBrain(Brain):
 
     def _new_conversation(self) -> None:
         super()._new_conversation()
-        self._model = getattr(self.settings, self.provider.setting)
+        self._model = self._chosen_model()
         self.items: list[dict] = []
+
+    def _chosen_model(self) -> str:
+        return getattr(self.settings, self.provider.setting)
 
     def close(self) -> None:
         self._http.close()
@@ -285,9 +289,7 @@ class ResponsesBrain(Brain):
                 reason = (event["response"].get("incomplete_details") or {}).get("reason")
                 raise BrainError(f"{self.provider.name} stopped before it was finished ({reason or 'no reason given'}). Try again.")
             elif kind in ("response.failed", "error"):
-                error = (event.get("response") or {}).get("error") or event
-                code = str(error.get("code") or error.get("type"))
-                raise ApiError(429 if "limit" in code else 500 if "server" in code or "overloaded" in code else 400, {"error": error})
+                raise self._failure(event)
         if answer is None:
             raise httpx.RemoteProtocolError("the answer broke off")
         self._count(answer.get("usage") or {})
@@ -299,23 +301,14 @@ class ResponsesBrain(Brain):
         left = threading.Event()
 
         def read() -> None:
+            ended = False
             try:
                 key = self._used_key = self._key()  # here, so that Stop also works while a sign-in is renewed
-                if not key:
-                    raise ActionError(f"Add your {self.provider.company} API key in Settings to get started." if self.provider.key
-                                      else chatgpt.SIGN_IN)
-                headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json", "Accept": "text/event-stream"}
-                with self._http.stream("POST", f"{self._url}/responses", content=body, headers=headers) as response:
-                    if not response.is_success:
-                        response.read()
-                        raise ApiError.of(response)
-                    ended = False
-                    for line in response.iter_lines():
-                        if left.is_set() and not ended:  # read to its end, the connection can be used again
-                            return
-                        if line.startswith("data:") and line[5:].strip() != "[DONE]":
-                            inbox.put(event := json.loads(line[5:]))
-                            ended = event.get("type") == "response.completed"
+                for event in self._read(key, body):
+                    if left.is_set() and not ended:  # read to its end, the connection can be used again
+                        return
+                    inbox.put(event)
+                    ended = event.get("type") == "response.completed"
                 inbox.put(None)
             except Exception as err:  # raised again in the task's own thread
                 inbox.put(err)
@@ -327,11 +320,57 @@ class ResponsesBrain(Brain):
         finally:
             left.set()
 
-    def _count(self, usage: dict) -> None:
+    def _read(self, key: str, body: bytes) -> Iterator[dict]:
+        if not key:
+            raise ActionError(f"Add your {self.provider.company} API key in Settings to get started." if self.provider.key else chatgpt.SIGN_IN)
+        headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json", "Accept": "text/event-stream"}
+        with self._http.stream("POST", f"{self._url}/responses", content=body, headers=headers) as response:
+            if not response.is_success:
+                response.read()
+                raise ApiError.of(response)
+            for line in response.iter_lines():
+                if line.startswith("data:") and line[5:].strip() != "[DONE]":
+                    yield json.loads(line[5:])
+
+    @staticmethod
+    def _failure(event: dict) -> ApiError:
+        """What went wrong in the middle of an answer."""
+        error = (event.get("response") or {}).get("error") or event
+        code = str(error.get("code") or error.get("type"))
+        return ApiError(429 if "limit" in code else 500 if "server" in code or "overloaded" in code else 400, {"error": error})
+
+    def _glimpse(self, model: str, system: str, words: str, pictures: list[str]) -> str:
+        content = [{"type": "input_text", "text": words}, *map(self._picture, pictures)]
+        body = json.dumps({"model": model, "instructions": system, "input": [{"type": "message", "role": "user", "content": content}],
+                           "reasoning": {"effort": "low"}, "store": False, "stream": True}).encode()
+        key = self._key()
+        try:
+            return self._answer_to(key, body, model)
+        except ApiError as err:
+            if err.status != 401 or self.provider.key or self._fixed_key:
+                raise
+        return self._answer_to(chatgpt.access_token(key), body, model)  # OpenAI may end a sign-in's hour early
+
+    def _answer_to(self, key: str, body: bytes, model: str) -> str:
+        said = ""
+        for event in self._read(key, body):
+            kind = event.get("type")
+            if kind == "response.output_text.delta":
+                said += event.get("delta") or ""
+            elif kind == "response.completed":
+                self._count(event["response"].get("usage") or {}, model)
+                return said
+            elif kind in ("response.failed", "response.incomplete", "error"):
+                failure = self._failure(event)
+                failure.status = 500 if failure.status == 400 else failure.status  # the next question may well work
+                raise failure
+        raise httpx.RemoteProtocolError("the answer broke off")
+
+    def _count(self, usage: dict, model: str = "") -> None:
         if not self.provider.key:
             self.ui.usage("ChatGPT plan", f"Uses your ChatGPT plan. See how much at {USAGE_PAGE}.")
             return
-        price_in, price_out, price_cached = price(self.provider, self._model)
+        price_in, price_out, price_cached = price(self.provider, model or self._model)
         details = usage.get("input_tokens_details") or {}
         cached, written = details.get("cached_tokens") or 0, details.get("cache_write_tokens") or 0
         fresh = max(0, (usage.get("input_tokens") or 0) - cached - written)

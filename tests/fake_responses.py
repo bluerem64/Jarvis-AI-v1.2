@@ -27,9 +27,10 @@ def check_request(body: dict) -> None:
     """The rules from both companies' documentation for conversations that are not stored."""
     assert body["store"] is False and body["stream"] is True and not PLAN_REFUSES & body.keys()
     assert body["instructions"] and body["reasoning"]["effort"] in ("low", "medium", "high")
-    tools = body["tools"][0]["tools"] if body["tools"][0]["type"] == "namespace" else body["tools"]
-    assert all(t["type"] == "function" and t["parameters"]["type"] == "object" and t["strict"] is False for t in tools)
-    assert "computer" in {t["name"] for t in tools}
+    if "tools" in body:  # else it is a single question about the screen
+        tools = body["tools"][0]["tools"] if body["tools"][0]["type"] == "namespace" else body["tools"]
+        assert all(t["type"] == "function" and t["parameters"]["type"] == "object" and t["strict"] is False for t in tools)
+        assert "computer" in {t["name"] for t in tools}
     waiting = []
     assert body["input"][0]["role"] == "user"
     for item in body["input"]:

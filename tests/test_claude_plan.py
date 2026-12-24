@@ -11,13 +11,14 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fakes import BrainTestCase, FakeDesktop, FakeUI
+from fakes import PICTURE, BrainTestCase, FakeDesktop, FakeUI
 from jarvis import brain as brain_module
 from jarvis import config
 from jarvis.brain import HALTED
 from jarvis.claude_plan import ClaudePlanBrain
 from jarvis.config import Settings
 from jarvis.tool_server import ToolServer
+from jarvis.watch import NoAnswer
 
 STAND_IN = str(Path(__file__).with_name("fake_claude_code.py"))
 LIMITS = {"status": "allowed", "isUsingOverage": False, "unifiedWindows": {
@@ -54,6 +55,46 @@ class ClaudePlanTest(BrainTestCase):
         """What Claude was told after each tool call, as (texts, number of images, is_error)."""
         return [([p["text"] for p in r["content"] if p["type"] == "text"],
                  sum(p["type"] == "image" for p in r["content"]), r["isError"]) for r in self.recorded("result")]
+
+    def test_a_question_about_the_screen_has_no_tools(self):
+        """What stands on the screen can't make him do anything, whatever it says."""
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "would-be-billed"}):
+            self.start([{"limits": LIMITS}, {"text": "yes"}])
+            self.assertEqual(self.brain.glimpse("You watch.", "Has it come?", [PICTURE, PICTURE], True), "yes")
+        options = self.recorded("options")[0]
+        self.assertEqual((options[options.index("--model") + 1], options[options.index("--effort") + 1]), ("claude-haiku-5-5", "low"))
+        self.assertEqual((options[options.index("--tools") + 1], self.recorded("servers"), self.recorded("prompt")), ("", [{}], ["You watch."]))
+        self.assertNotIn("--allowedTools", options)
+        self.assertIn("--strict-mcp-config", options)
+        self.assertTrue(all(name.startswith("CLAUDE_CODE_DISABLE") for name in self.recorded("environment")[0]), self.recorded("environment"))
+        self.assertEqual((self.recorded("user"), self.recorded("blocks")), (["Has it come?"], [["text", "image", "image"]]))
+        self.assertEqual(self.ui.of("usage")[-1][0], "26% of plan limit")
+        self.assertEqual((self.brain._glimpses, self.brain._claude), (set(), None))  # nothing is left running
+        self.assertEqual(self.brain.glimpse("You watch.", "Has it come?", [PICTURE], False), "yes")
+        self.assertEqual(self.recorded("options")[1][self.recorded("options")[1].index("--model") + 1], "claude-opus-5-6")
+
+    def test_a_question_about_the_screen_that_fails(self):
+        self.start([{"error": "authentication_failed", "result": "Please run /login"}])
+        with self.assertRaises(NoAnswer) as caught:
+            self.brain.glimpse("You watch.", "Has it come?", [PICTURE], False)
+        self.assertTrue(caught.exception.lasting)
+        self.start([{"exit": True}])
+        with self.assertRaises(NoAnswer) as caught:
+            self.brain.glimpse("You watch.", "Has it come?", [PICTURE], False)
+        self.assertFalse(caught.exception.lasting)
+        self.start([{"limits": {**LIMITS, "isUsingOverage": True}}, {"text": "yes"}])
+        self.assertEqual(self.brain.glimpse("You watch.", "Has it come?", [PICTURE], False), "yes")
+        with self.assertRaises(NoAnswer) as caught:  # past the plan, every question costs money of its own. Nobody has allowed that
+            self.brain.glimpse("You watch.", "Has it come?", [PICTURE], False)
+        self.assertTrue(caught.exception.lasting)
+        self.assertEqual(len(self.recorded("user")), 1)
+
+    def test_a_question_that_never_ends(self):
+        self.start([{"sleep": 30}, {"text": "yes"}])
+        with mock.patch("jarvis.claude_plan.GLIMPSE_SECONDS", 1.5), self.assertRaises(NoAnswer) as caught:
+            self.brain.glimpse("You watch.", "Has it come?", [PICTURE], False)
+        self.assertFalse(caught.exception.lasting)
+        self.assertEqual(self.brain._glimpses, set())
 
     def test_starts_without_a_look_into_the_network(self):
         """Python's own web server looks up its name there, and for that a Mac asks the owner about "devices on local networks"."""

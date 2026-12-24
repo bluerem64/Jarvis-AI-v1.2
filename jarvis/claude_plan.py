@@ -16,6 +16,7 @@ import subprocess
 import threading
 import time
 import uuid
+import zlib
 from collections import deque
 from datetime import datetime
 from pathlib import Path
@@ -32,6 +33,7 @@ SIGN_IN = "You're not signed in to Claude. Open Settings and click Sign in."
 NOT_INSTALLED = "Claude Code isn't installed. Get it from claude.com/code, or switch to an API key in Settings."
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # only Windows would open a console
 HOUR_MS = "3600000"  # approvals can wait a long time for the person
+GLIMPSE_SECONDS = 90  # for one question about the screen, while he watches it
 
 _point = {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
 COMPUTER_TOOL = {
@@ -71,6 +73,8 @@ COMPUTER_TOOL = {
     },
 }
 TOOLS = [COMPUTER_TOOL, *shared_tools("screenshot pixels")]
+SIGNED_OUT = ("authentication_failed", "oauth_org_not_allowed")
+ALONE = {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
 
 
 # --- the Claude Code program ---------------------------------------------------------
@@ -193,6 +197,8 @@ class ClaudeCode:
 
 
 class ClaudePlanBrain(Brain):
+    light_model = "claude-haiku-5-5"
+
     def __init__(self, settings, desktop, ui, command: list[str] | None = None) -> None:
         self._command = command  # tests run a stand-in for Claude Code
         self._claude: ClaudeCode | None = None
@@ -203,6 +209,7 @@ class ClaudePlanBrain(Brain):
         self._one_at_a_time = threading.Lock()
         self._limits: dict = {}
         self._extra_usage_approved = False
+        self._glimpses: set[ClaudeCode] = set()
         self._closed = False
         super().__init__(settings, desktop, ui)
 
@@ -222,6 +229,8 @@ class ClaudePlanBrain(Brain):
     def close(self) -> None:
         self._closed = True
         self._end()
+        for claude in list(self._glimpses):
+            claude.close()
         server, self._server = self._server, None
         if server:
             server.close()
@@ -246,38 +255,69 @@ class ClaudePlanBrain(Brain):
         command = self._command or [find_claude()]
         if not command[0]:
             raise ActionError(NOT_INSTALLED)
-        prompt = config.DATA / "system-prompt.txt"  # a file, since a Windows command line has a length limit
-        prompt.parent.mkdir(parents=True, exist_ok=True)
-        prompt.write_text(self._system, "utf-8")
         server = {"type": "http", "url": self._server.url, "alwaysLoad": True, "timeout": int(HOUR_MS),
                   "headers": {"Authorization": "Bearer ${JARVIS_TOOL_TOKEN}"}}
-        options = [
+        options = self._options(self._model, self._effort, self._system, "system-prompt.txt", {"jarvis": server})
+        return ClaudeCode([*command, *options, "--include-partial-messages", "--allowedTools", "mcp__jarvis"], _environment(
+            JARVIS_TOOL_TOKEN=self._server.token, CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=HOUR_MS, **ALONE))
+
+    @staticmethod
+    def _options(model: str, effort: str, system: str, file: str, servers: dict) -> list[str]:
+        prompt = config.DATA / file  # a file, since a Windows command line has a length limit
+        prompt.parent.mkdir(parents=True, exist_ok=True)
+        if not prompt.exists() or prompt.read_text("utf-8") != system:
+            prompt.write_text(system, "utf-8")
+        return [
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-            "--include-partial-messages",
-            "--model", self._model, "--effort", self._effort, "--system-prompt-file", str(prompt),
-            # Only Jarvis's tools: none of Claude Code's own, and none of the user's Claude Code setup.
-            "--tools", "", "--mcp-config", json.dumps({"mcpServers": {"jarvis": server}}), "--strict-mcp-config",
-            "--allowedTools", "mcp__jarvis", "--permission-mode", "dontAsk", "--restricted", "--disable-slash-commands",
+            "--model", model, "--effort", effort, "--system-prompt-file", str(prompt),
+            # Only the tools in `servers`: none of Claude Code's own, and none of the user's Claude Code setup.
+            "--tools", "", "--mcp-config", json.dumps({"mcpServers": servers}), "--strict-mcp-config",
+            "--permission-mode", "dontAsk", "--restricted", "--disable-slash-commands",
             # Conversations with screenshots stay small and are not saved to disk.
             "--autocompact", "100000", "--no-session-persistence",
         ]
-        return ClaudeCode(command + options, _environment(
-            JARVIS_TOOL_TOKEN=self._server.token,
-            CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=HOUR_MS,
-            CLAUDE_CODE_DISABLE_CLAUDE_MDS="1",
-            CLAUDE_CODE_DISABLE_AUTO_MEMORY="1",
-            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
-        ))
+
+    def _glimpse(self, model: str, system: str, words: str, pictures: list[str]) -> str:
+        """In a Claude Code of its own, which gets no tools at all and ends after its answer."""
+        if self._limits.get("isUsingOverage") and not self._extra_usage_approved:
+            raise BrainError("You're past your Claude plan's limits, and Anthropic bills extra usage separately.")
+        command = self._command or [find_claude()]
+        if not command[0]:
+            raise ActionError(NOT_INSTALLED)
+        file = f"watch-prompt-{zlib.crc32(system.encode()):08x}.txt"  # there are only a few, and two watches may ask at the same time
+        claude = ClaudeCode([*command, *self._options(model, "low", system, file, {})], _environment(**ALONE))
+        self._glimpses.add(claude)
+        try:
+            claude.send(_message(words, pictures))
+            error, end = "", time.monotonic() + GLIMPSE_SECONDS
+            while (left := end - time.monotonic()) > 0:
+                try:
+                    event = claude.events.get(timeout=left)
+                except queue.Empty:
+                    break
+                if event is None:
+                    raise RuntimeError(f"Claude Code stopped unexpectedly. {claude.last_error()}".strip())
+                kind = event.get("type")
+                if kind == "rate_limit_event":
+                    self._show_limits(event.get("rate_limit_info") or {})
+                elif kind == "assistant":
+                    error = event.get("error") or error
+                elif kind == "result" and event.get("is_error"):
+                    message = self._explain_result(error, str(event.get("result") or ""))
+                    lasting = error in SIGNED_OUT or error == "rate_limit" and self._limits.get("status") == "rejected"
+                    raise BrainError(message) if lasting else RuntimeError(message)
+                elif kind == "result":
+                    return str(event.get("result") or "")
+            raise TimeoutError
+        finally:
+            self._glimpses.discard(claude)
+            claude.close()
 
     def _say(self, text: str, picture: str = "") -> None:
-        content: list[dict] = [{"type": "text", "text": text}]
-        if picture:
-            content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": picture}})
-            self._images += 1
-        message_id = str(uuid.uuid4())
-        self._sent[message_id] = "sent"
-        self._claude.send({"type": "user", "uuid": message_id, "message": {"role": "user", "content": content},
-                           "parent_tool_use_id": None})
+        message = _message(text, [picture] if picture else [])
+        self._images += bool(picture)
+        self._sent[message["uuid"]] = "sent"
+        self._claude.send(message)
 
     def _let_go(self, stop: threading.Event) -> None:
         """An action or a question may still be going on in the server's thread, for example when Claude Code has quit."""
@@ -401,7 +441,7 @@ class ClaudePlanBrain(Brain):
             self.ui.usage(f"{most:.0%} of plan limit", "\n".join(line for _, line in lines))
 
     def _explain_result(self, error: str, text: str) -> str:
-        if error in ("authentication_failed", "oauth_org_not_allowed"):
+        if error in SIGNED_OUT:
             return SIGN_IN
         if error == "rate_limit" and self._limits.get("status") == "rejected":
             return (f"You've reached your Claude plan's limit. It resets {_clock(self._limits.get('resetsAt'))}. "
@@ -460,6 +500,13 @@ class ClaudePlanBrain(Brain):
             parts.append(f"{number}. {action.get('action')}: {words or 'OK'}")
             parts.extend(part for part in outcome.parts if isinstance(part, Image))
         return Outcome(parts, any(outcome.error for outcome in outcomes))
+
+
+def _message(text: str, pictures: list[str]) -> dict:
+    """One message of the user's, as Claude Code reads it."""
+    content: list[dict] = [{"type": "text", "text": text}]
+    content += [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": picture}} for picture in pictures]
+    return {"type": "user", "uuid": str(uuid.uuid4()), "message": {"role": "user", "content": content}, "parent_tool_use_id": None}
 
 
 def _clock(timestamp) -> str:

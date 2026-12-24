@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import anthropic
 
 from fake_claude import FakeClaude, computer, note, text, tool
-from fakes import BrainTestCase, FakeDesktop, FakeUI
+from fakes import PICTURE, BrainTestCase, FakeDesktop, FakeUI
 from jarvis.brain import HALTED
 from jarvis.claude_api import ClaudeBrain
 from jarvis.config import Settings
@@ -45,6 +45,18 @@ class ClaudeApiTest(BrainTestCase):
         self.assertIn("thinking-display-updates-2026-08-18", self.fake.headers[0]["anthropic-beta"])
         self.assertAlmostEqual(self.brain.session_cost, (1000 * 4 + 100 * 20) / 1e6)
         self.assertEqual(self.ui.of("usage")[-1][0], "~$0.01")
+
+    def test_a_question_about_the_screen_has_no_tools(self):
+        self.start([text("no")], [text("yes")], 404)
+        said = [self.brain.glimpse("You watch.", "Has it come?", [PICTURE, PICTURE], first).strip() for first in (True, False)]
+        self.assertEqual(said, ["no", "yes"])
+        small, large = self.fake.requests
+        self.assertEqual((small["model"], large["model"]), ("claude-haiku-5-5", "claude-opus-5-6"))
+        self.assertTrue(all("tools" not in r and r["system"] == "You watch." for r in self.fake.requests))
+        self.assertEqual([part["type"] for part in small["messages"][0]["content"]], ["text", "image", "image"])
+        self.assertNotIn("fallbacks", small)
+        self.assertEqual((self.brain.messages, self.brain.running), ([], False))  # the conversation knows nothing of it
+        self.assertEqual(self.brain.glimpse("You watch.", "Has it come?", [PICTURE], True), "")
 
     def test_batch_then_done(self):
         self.start(

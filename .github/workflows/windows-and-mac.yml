@@ -107,6 +107,9 @@ jobs:
       - name: Does he start, and does a second start find him
         working-directory: Else & where\Jarvis [2]
         run: .venv\Scripts\python.exe .github\start_him.py "%GITHUB_WORKSPACE%\screen.png"
+      - name: Does he see what comes up on the screen he watches
+        working-directory: Else & where\Jarvis [2]
+        run: .venv\Scripts\python.exe .github\watch_a_window.py "%GITHUB_WORKSPACE%\sign.png"
       - name: All modules load, and the tests for Windows
         working-directory: Else & where\Jarvis [2]
         run: |
@@ -118,7 +121,7 @@ jobs:
         if: always()
         with:
           name: windows
-          path: screen.png
+          path: "*.png"
           retention-days: 3
           if-no-files-found: ignore
 
@@ -170,6 +173,9 @@ jobs:
       - name: Does he start, and does a second start find him
         working-directory: Else & where/Jarvis [2]
         run: .venv/bin/python .github/start_him.py "$GITHUB_WORKSPACE/screen.png"
+      - name: Does he see what comes up on the screen he watches
+        working-directory: Else & where/Jarvis [2]
+        run: .venv/bin/python .github/watch_a_window.py "$GITHUB_WORKSPACE/sign.png"
       - name: All modules load, and the tests for the Mac
         working-directory: Else & where/Jarvis [2]
         run: |
@@ -185,6 +191,6 @@ jobs:
         if: always()
         with:
           name: mac
-          path: screen.png
+          path: "*.png"
           retention-days: 3
           if-no-files-found: ignore

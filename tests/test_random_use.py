@@ -4,6 +4,7 @@ Microphone, AI, voice, mouse and system are stand-ins, so nothing is heard, show
 For a longer look, or to repeat what failed: set RANDOM_SEED and RANDOM_SECONDS before starting it.
 """
 
+import json
 import logging
 import os
 import random
@@ -21,7 +22,7 @@ from test_pet import QT, spin  # first: it finds jarvis, and keeps everything of
 from fakes import FakeDesktop
 
 from jarvis import app as app_module
-from jarvis import config, desktop, voice, win
+from jarvis import config, desktop, voice, watch, win
 from jarvis.brain import Brain, BrainError
 from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QKeyEvent
@@ -101,6 +102,16 @@ def pretend(room: Room, chance: random.Random) -> dict:
         def _image_count(self):
             return 0
 
+        def glimpse(self, system, words, pictures, first):
+            time.sleep(chance.choice((0, 0.05, 0.3)))
+            what = chance.random()
+            if first or what < 0.3:
+                return "" if first else '{"happened": false}'
+            if what < 0.45:
+                raise watch.NoAnswer("No connection", what < 0.35)
+            return json.dumps({"happened": True, "say": chance.choice(("Sam wrote.", "Sam asks when. What should I answer?")), "to": "Sam",
+                               "reply": "At *seven*."})
+
         def _work(self, text):
             self._opening(text)
             self.ui.status("Thinking")
@@ -161,7 +172,7 @@ def pretend(room: Room, chance: random.Random) -> dict:
             pass
 
     class Desktop(FakeDesktop):
-        last_user_window = injected_escape_at = panel_hwnd = pet_hwnd = 0
+        last_user_window = injected_escape_at = panel_hwnd = pet_hwnd = lens_hwnd = 0
 
         def app_called(self, name):
             return "Spotify" if name.lower() == "spotify" else None
@@ -202,6 +213,11 @@ class RandomUseTest(unittest.TestCase):
         self.replace(app_module.speech, installed=lambda: True)
         self.replace(app_module.QCursor, pos=lambda *_: QPoint(5, 500 + int(time.monotonic()) % 2))  # someone is there
         self.replace(app_module, SHORTEST_READ=1, WORDS_PER_SECOND=20, IN_USE_SECONDS=3)
+        self.nothing_new, shown = threading.Event(), np.random.default_rng(SEED)
+        still = np.zeros((30, 40, 3), np.uint8)
+        self.replace(watch, LOOK_SECONDS=0.02, SOONEST=0.2, LATEST=0.5, IN_VAIN=1, RESTLESS=0.1, sharp=lambda _box: "picture",
+                     glance=lambda _box, _across: still if self.nothing_new.is_set() else shown.integers(0, 255, (30, 40, 3)).astype(np.uint8))
+        self.replace(win, monitors=lambda: [win.Monitor(0, 0, 1920, 1080, True)])
         self.errors, log = Errors(), logging.getLogger("jarvis")
         log.addHandler(self.errors)
         self.addCleanup(log.removeHandler, self.errors)
@@ -218,6 +234,8 @@ class RandomUseTest(unittest.TestCase):
             self.enterContext(mock.patch.object(target, name, value))
 
     def close(self):
+        self.app.lookout.stop()
+        self.app.lens.hide()
         self.app.stop()
         self.app.voice.stop()
         self.app.panel.hide()
@@ -247,7 +265,14 @@ class RandomUseTest(unittest.TestCase):
             "saves Settings": (0.7, self.save_settings),
             "is with others, or alone": (0.7, lambda: app.set_public(chance.random() < 0.4)),
             "learns his voice": (0.4, app.learn_voice),
+            "wants the screen watched": (1.5, self.watch),
+            "wants it watched no more": (0.7, lambda: room.say("Jarvis, stop watching my screen.")),
         }
+
+    def watch(self) -> None:
+        if len(self.app.lookout.watches) < watch.MOST:
+            chance, screen = self.chance, win.Monitor(0, 0, 1920, 1080, True)
+            self.app.lookout.start(watch.begin("Sam has written", screen, 1, (0, 0, 1920, 1080), chance.random() < 0.7, chance.random() < 0.5))
 
     def save_settings(self) -> None:
         s = self.app.settings
@@ -258,6 +283,7 @@ class RandomUseTest(unittest.TestCase):
     def unrest(self) -> list[str]:
         """What still goes on."""
         app, ear = self.app, self.app.voice._ear
+        self.nothing_new.set()  # while it is quiet on the screen he watches, he is as quiet as ever
         if app.panel.question:
             app.panel.answer(self.chance.random() < 0.5)
         going_on = {
@@ -269,6 +295,9 @@ class RandomUseTest(unittest.TestCase):
             "stays open after a call": app._called_up and app.panel.isVisible(),
             "leaves an answer on the screen": app.panel.isVisible() and bool(app.panel.words()),
             "waits for a lesson": app._lessons is not None,
+            "has news left": bool(app._news) or app._offered is not None or app.offering.isActive(),
+            "has lost the sign that he watches": app.lookout.on and not app._hidden and not (app.pet.isVisible() or app.lens.isVisible() or app.panel.isVisible()),
+            "shows a sign for nothing": not app.lookout.on and (app.lens.isVisible() or app.pet.watching is not None or app.panel.watching),
             "has sound left": bool(self.room.sound) and app.voice.on and not self.room.deaf,
             "the pet doesn't rest": app.settings.shape == "pet" and app.pet.state not in ("off", "waiting", "notice"),
         }
@@ -280,6 +309,7 @@ class RandomUseTest(unittest.TestCase):
         end = time.monotonic() + SECONDS
         while time.monotonic() < end:
             done = []
+            self.nothing_new.clear()
             if not self.app.voice.on:
                 self.room.sound.clear()  # what was said while nobody listened is gone
             for _ in range(self.chance.randint(1, 7)):

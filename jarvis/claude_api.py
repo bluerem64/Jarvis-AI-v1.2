@@ -56,6 +56,8 @@ def image_block(data: str) -> dict:
 
 
 class ClaudeBrain(Brain):
+    light_model = "claude-haiku-5-5"
+
     def __init__(self, settings, desktop, ui, client: anthropic.Anthropic | None = None) -> None:
         self._client, self._client_key = client, None
         self._fixed_client = client is not None
@@ -155,15 +157,25 @@ class ClaudeBrain(Brain):
             "tools": TOOLS,
             "messages": list(self.messages),
         }
-        if self._model == "claude-haiku-5-5":
-            request["thinking"] = {"type": "adaptive", "display": "summarized"}
-        else:
-            # "updates" returns Claude's short progress notes between actions. The
-            # fallback re-runs a wrongly declined request on another Claude model.
-            request["thinking"] = {"type": "adaptive", "display": "updates"}
-            request["fallbacks"] = "default"
-            request["betas"] = ["thinking-display-updates-2026-08-18", "server-side-fallback-2026-07-01"]
-        return request
+        return {**request, **self._ways(self._model)}
+
+    @staticmethod
+    def _ways(model: str) -> dict:
+        """What not every model takes."""
+        if model == "claude-haiku-5-5":
+            return {"thinking": {"type": "adaptive", "display": "summarized"}}
+        # "updates" returns Claude's short progress notes between actions. The
+        # fallback re-runs a wrongly declined request on another Claude model.
+        return {"thinking": {"type": "adaptive", "display": "updates"}, "fallbacks": "default",
+                "betas": ["thinking-display-updates-2026-08-18", "server-side-fallback-2026-07-01"]}
+
+    def _glimpse(self, model: str, system: str, words: str, pictures: list[str]) -> str:
+        request = {"model": model, "max_tokens": 4000, "system": system, "output_config": {"effort": "low"},
+                   "messages": [{"role": "user", "content": [text_block(words), *map(image_block, pictures)]}], **self._ways(model)}
+        with self._get_client().beta.messages.stream(**request) as stream:
+            message = stream.get_final_message()
+        self._add_cost(message.usage, model)
+        return "".join(block.text for block in message.content if block.type == "text")
 
     def _ask(self):
         client = self._get_client()
@@ -220,8 +232,8 @@ class ClaudeBrain(Brain):
         finally:
             abandoned.set()
 
-    def _add_cost(self, usage) -> None:
-        _, price_in, price_out, price_cached = MODELS[self._model]
+    def _add_cost(self, usage, model: str = "") -> None:
+        _, price_in, price_out, price_cached = MODELS[model or self._model]
         self._spent((
             usage.input_tokens * price_in
             + (usage.cache_creation_input_tokens or 0) * price_in * 1.25

@@ -25,23 +25,25 @@ When something isn't right, write down which number it was. Then double-click **
 | 10 | Say "Jarvis, click the File menu" | He clicks in the right place, not next to it. Try it on a second display too, if you have one |
 | 11 | Move the mouse while he works | He waits until you let go |
 | 12 | Lock the computer and say "Jarvis, open my downloads". Then unlock it | He didn't do it, and says that the computer was locked |
-| 13 | Quit him and double-click **Jarvis** in his folder | He is back within a few seconds, without the setup |
+| 13 | Say "Jarvis, watch my screen and tell me when a message comes in", and go on with something else. Then have someone text you, or send yourself a mail | A small lens glows beside him. Within half a minute or so he tells you who wrote. **This uses a little of your Claude plan** |
+| 14 | Open a chat with someone who knows about it. Say "Jarvis, watch this chat and suggest replies". When he suggests one, first say no, the next time yes. Then "Jarvis, stop watching" | After no, nothing is sent. After yes, exactly the words he showed are sent, to that person. Then the lens is gone |
+| 15 | Quit him and double-click **Jarvis** in his folder | He is back within a few seconds, without the setup |
 
 ## Only on the Mac
 
 | | Do this | You should see |
 |---|---|---|
-| 14 | Click **Allow** next to each permission in his Settings, turn on the switch next to Jarvis, and click **Reopen Jarvis** | "Allowed" next to all three |
-| 15 | Quit him and open him again | Still "Allowed" next to all three. He doesn't ask again |
-| 16 | Say "Be the core" and leave him alone for a minute | macOS doesn't show its sign for screen recording in the menu bar all the time. If it does, tell Claude Code: "He looks behind the core too often on the Mac" |
-| 17 | Say "Status report" | The numbers fit your Mac. If you use a VPN, it still says Online |
+| 16 | Click **Allow** next to each permission in his Settings, turn on the switch next to Jarvis, and click **Reopen Jarvis** | "Allowed" next to all three |
+| 17 | Quit him and open him again | Still "Allowed" next to all three. He doesn't ask again |
+| 18 | Say "Be the core" and leave him alone for a minute | macOS doesn't show its sign for screen recording in the menu bar all the time. If it does, tell Claude Code: "He looks behind the core too often on the Mac" |
+| 19 | Say "Status report" | The numbers fit your Mac. If you use a VPN, it still says Online |
 
 ## Only on Windows
 
 | | Do this | You should see |
 |---|---|---|
-| 18 | Say "Snap this window to the left" and "Minimize everything" | It happens at once |
-| 19 | Play a video in full screen | The pet goes away, and comes back afterwards |
+| 20 | Say "Snap this window to the left" and "Minimize everything" | It happens at once |
+| 21 | Play a video in full screen | The pet goes away, and comes back afterwards |
 
 When all of it works, you can delete the old folder. If **Start with Windows** (on a Mac: **Start when you log in**) was on in his Settings,
 double-click the setup file in the new folder once more after that. Then he starts from there.

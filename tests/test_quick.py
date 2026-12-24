@@ -126,6 +126,9 @@ class WordingTest(unittest.TestCase):
                 "Bring everything back.": ("window", ("all back", "Everything is back.")),
             }),
             "Forget my voice.": ("forget voice", None),
+            **dict.fromkeys(("Stop watching.", "Jarvis, stop watching my screen.", "You can stop watching now.", "Stop monitoring the second screen",
+                             "Stop keeping an eye on my screen", "Stop watching it", "Cancel the watch"), ("no watch", None)),
+            **dict.fromkeys(("What are you watching?", "Are you still watching my screen?", "What are you watching for?"), ("watching", None)),
         }.items():
             with self.subTest(text):
                 self.assertEqual(order(text), expected)
@@ -150,6 +153,8 @@ class WordingTest(unittest.TestCase):
             "Bring that back", "Be yourself and write an essay", "Restore this file", "What did I copy into the document yesterday?",
             "Open the document", "Switch to Claude", "Google my name and tell me what you find", "Search YouTube for jazz and play the first one",
             "Open Photoshop", "Put on some music", "Put on the news", "Switch to Panda", "Turn into a PDF", "Take off the second line",
+            "Stop watching YouTube", "Stop watching the movie", "Stop watching for Sam", "Watch my screen", "Watch this video", "Keep watching my screen",
+            "Are you watching the game?", "Watch the second screen and tell me when the download is done", "Stop the stopwatch",
             "Put on my playlist called scarf songs", "Be a teacher and quiz me", "Say that again in Spanish", "Send it", "Install Spotify", "Type hello", "x" * 5000,
         ):
             with self.subTest(text[:60]):

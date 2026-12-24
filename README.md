@@ -37,6 +37,7 @@ The rest of this page describes Windows. A Mac does the same, except for this:
 - **If you move this folder**, double-click **Set up on Mac** again. The Mac then asks for the permissions again too.
 - **On battery with the screen off**, Jarvis stops listening so that the Mac can sleep. He listens again as soon as the
   screen is on or the Mac is plugged in.
+- **While he watches your screen**, macOS shows its sign for screen recording in the menu bar. That is him.
 - **Screenshots that you take yourself** and screen sharing may show the panel on a Mac. Jarvis's own never do.
 
 ## The pet and the bar
@@ -147,7 +148,7 @@ sentence must be one of them: "Open Spotify" is, and "Open Spotify and play some
 | Time | "What time is it?", "Set a timer for 10 minutes", "Remind me in an hour to call Sam", "How much time is left?", "Cancel the timer" |
 | Pages | "Scroll down", "New tab", "Next tab", "Close this tab", "Go back", "Reload", "Copy that", "Undo" |
 | The computer | "Lock the screen", "Take a screenshot" (it goes into Pictures), "How much battery do I have?" |
-| Him | "Say that again", "What can you do?" |
+| Him | "Say that again", "What can you do?", "What are you watching?", "Stop watching my screen" |
 
 Timers ring also after a restart of Jarvis, but only while he runs. In the last hour before one rings, he keeps the computer from
 going to sleep by itself. A later one rings when the computer is woken.
@@ -162,6 +163,27 @@ nothing else about you does. Without a town, nothing is sent, and the AI answers
 
 **While the computer is locked**, he only does harmless things, such as the time, the music and timers. Everything else waits until you
 have unlocked it, because anyone could be talking.
+
+### Watching your screen
+
+Tell him what to look out for, and do something else meanwhile:
+
+- "Watch my second screen and tell me when the download is done."
+- "Tell me when Sam texts back." For every message, and not only the next one: "Keep watching this chat and tell me what comes in."
+- "Watch this chat and suggest replies." He shows a reply with each message, and **sends it only after your yes** to exactly those words. Say no,
+  or say what he should write instead. After ten minutes without an answer he drops it.
+
+While he watches, a small lens glows at the pet's side, and it stays awake. The bar leaves the lens in its place when it goes. **"Stop watching"**
+ends it, and so does the menu. "Stop" does too, when he isn't doing anything else. "That will be all" and hiding him don't: like a timer, it goes on. Ask
+"What are you watching?" to be sure.
+
+- **It costs little.** Your computer compares small pictures by itself every second or two. The AI gets a picture only when something has changed there, and
+  a small, cheap model looks first. A page that moves all the time, such as a video, is looked at every minute and a half or less often. On Gemini's
+  free tier, each of those looks is one of your requests for the day. With an API key, he stops and tells you when another $1 is used.
+- **He sees only what you could see.** The window must be on the screen and not behind another one. A message that pops up counts, also if it goes
+  again after a few seconds. While the computer is locked, asleep or its screen is off, he sees nothing. He goes on when you are back.
+- **It ends by itself** after three hours, or after as long as you say, up to twelve. He can watch for three things at once. After he has quit, he has forgotten them.
+- He can be wrong about what he sees. Don't rely on him for anything that matters a lot.
 
 ### Studying
 
@@ -179,7 +201,7 @@ Things to try:
 ## What to know
 
 - **What it sees.** Jarvis sends a screenshot when you make a request and after each step, not a constant video.
-  Nothing is sent while it's idle. Anthropic keeps what is sent to Opus 5.6 through the API for 30 days, and Jarvis asks
+  Nothing is sent while it's idle. Only when you have asked it to watch the screen does it also send pictures of that display, each time something changes there. Anthropic keeps what is sent to Opus 5.6 through the API for 30 days, and Jarvis asks
   Google not to store Gemini conversations. Close anything private first.
 - **The microphone is always on** while Jarvis runs, and Windows shows its microphone icon for that. Until it hears its
   name, Jarvis only checks each phrase for "Jarvis" and forgets it. This happens on this PC: no sound is uploaded or
@@ -217,6 +239,7 @@ Things to try:
 | `jarvis/responses_api.py`, `chatgpt.py` | GPT and DeepSeek, and signing in with a ChatGPT plan |
 | `jarvis/pet.py`, `animals.py`, `core.py` | The pet, and how the animals and the core are drawn |
 | `jarvis/quick.py`, `timers.py` | What is done at once without the AI, and timers |
+| `jarvis/watch.py`, `lens.py` | Watching the screen for you, and the sign for it |
 | `jarvis/briefing.py`, `card.py` | The status report, the weather and "Good morning", and the card they are shown on |
 | `jarvis/notes.py`, `dictation.py` | Your notes, and writing what you say |
 | `jarvis/who.py`, `voices.npz` | Telling voices apart |

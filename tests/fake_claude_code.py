@@ -50,8 +50,9 @@ def read_input() -> None:
     os._exit(0)  # Jarvis closed the pipe
 
 
-config = json.loads(options[options.index("--mcp-config") + 1])["mcpServers"]["jarvis"]
-token = config["headers"]["Authorization"].replace("${JARVIS_TOOL_TOKEN}", os.environ["JARVIS_TOOL_TOKEN"])
+servers = json.loads(options[options.index("--mcp-config") + 1])["mcpServers"]
+config = servers.get("jarvis")  # without it, this is a single question about the screen
+token = config["headers"]["Authorization"].replace("${JARVIS_TOOL_TOKEN}", os.environ["JARVIS_TOOL_TOKEN"]) if config else ""
 
 
 def rpc(method: str, params: dict, authorization: str = token) -> tuple[int, dict]:
@@ -96,9 +97,12 @@ def run_step(step: dict) -> str | None:
     return None
 
 
-note(options=options, environment=sorted(k for k in os.environ if k.startswith(("ANTHROPIC", "CLAUDE"))),
-     tools=[t["name"] for t in rpc("tools/list", {})[1]["result"]["tools"]],
-     without_token=rpc("tools/list", {}, "Bearer wrong")[0])
+environment = sorted(k for k in os.environ if k.startswith(("ANTHROPIC", "CLAUDE", "JARVIS")))
+if config:
+    note(options=options, environment=[k for k in environment if not k.startswith("JARVIS")],
+         tools=[t["name"] for t in rpc("tools/list", {})[1]["result"]["tools"]], without_token=rpc("tools/list", {}, "Bearer wrong")[0])
+else:
+    note(options=options, environment=environment, servers=servers, prompt=open(options[options.index("--system-prompt-file") + 1], encoding="utf-8").read())
 threading.Thread(target=read_input, daemon=True).start()
 emit(type="system", subtype="init")
 while True:

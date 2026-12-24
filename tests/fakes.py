@@ -40,6 +40,13 @@ class FakeDesktop:
     def first_look(self): return PICTURE
     def zoom(self, region): self.zoomed = region; return PICTURE
     def shot_size(self): return 1366, 768
+
+    def part(self, number, region=None):
+        if number not in (1, 2):
+            raise ActionError("There are 2 displays.")
+        self.watched = number, region
+        return self.display, (0, 0, 1920, 1080)
+
     def is_risky_input(self): return self.risky
     def _target_window(self): return 7
     def _return_focus(self): pass
@@ -80,6 +87,9 @@ class FakeUI:
     def voice(self, on): self.log.append(("voice", on))
     def timer(self, seconds, about): self.log.append(("timer", seconds, about))
     def remember(self, note): self.log.append(("remember", note))
+    def watch(self, watch): self.log.append(("watch", watch)); return "You are watching now."
+    def stop_watching(self): self.log.append(("stop watching",)); return "I've stopped watching the screen."
+    def watching(self): return "I'm not watching anything."
 
     def confirm(self, question):
         self.log.append(("confirm", question.action, question.details))

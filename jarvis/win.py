@@ -161,10 +161,10 @@ gdi32.StretchBlt.argtypes = [w.HDC, *[ctypes.c_int] * 4, w.HDC, *[ctypes.c_int] 
 GLANCE = 320  # pixels across
 
 
-def glance(box: tuple[int, int, int, int]) -> np.ndarray | None:
+def glance(box: tuple[int, int, int, int], across: int = GLANCE) -> np.ndarray | None:
     """This part of the screen, small and quick: only to see whether something is still moving there."""
     left, top, right, bottom = box
-    width, height = GLANCE, max(1, round(GLANCE * (bottom - top) / (right - left)))
+    width, height = across, max(1, round(across * (bottom - top) / (right - left)))
     header = np.zeros(10, np.int32)
     header[:4] = 40, width, -height, 1 | 32 << 16
     bits = ctypes.c_void_p()
