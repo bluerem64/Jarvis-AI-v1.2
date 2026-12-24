@@ -338,6 +338,15 @@ class BrainTest(unittest.TestCase):
         self.assertEqual([self.brain.glimpse("s", "w", [], first) for first in (True, False, True)], ["", "b", ""])
         self.assertEqual(self.brain.models, ["small", "large"])
 
+    def test_does_not_spend_without_end(self):
+        self.brain.replies = ["a"]
+        self.assertEqual(self.brain.glimpse("s", "w", [], False), "a")
+        self.brain.session_cost = 1.2
+        with self.assertRaises(NoAnswer) as caught:
+            self.brain.glimpse("s", "w", [], True)
+        self.assertEqual((caught.exception.lasting, self.brain.models), (True, ["large"]))
+        self.assertIn("$1.20", str(caught.exception))
+
     def test_which_errors_last(self):
         for err, lasting, words in ((Status(503), False, "It didn't work."), (Status(429), False, "It didn't work."), (TimeoutError(), False, "It didn't work."),
                                     (Status(401), True, "It didn't work."), (BrainError("Sign in."), True, "Sign in."), (ActionError("No key."), True, "No key.")):

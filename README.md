@@ -179,7 +179,7 @@ ends it, and so does the menu. "Stop" does too, when he isn't doing anything els
 
 - **It costs little.** Your computer compares small pictures by itself every second or two. The AI gets a picture only when something has changed there, and
   a small, cheap model looks first. A page that moves all the time, such as a video, is looked at every minute and a half or less often. On Gemini's
-  free tier, each of those looks is one of your requests for the day.
+  free tier, each of those looks is one of your requests for the day. With an API key, he stops and tells you when another $1 is used.
 - **He sees only what you could see.** The window must be on the screen and not behind another one. A message that pops up counts, also if it goes
   again after a few seconds. While the computer is locked, asleep or its screen is off, he sees nothing. He goes on when you are back.
 - **It ends by itself** after three hours, or after as long as you say, up to twelve. He can watch for three things at once. After he has quit, he has forgotten them.

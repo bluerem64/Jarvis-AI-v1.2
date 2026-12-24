@@ -381,6 +381,8 @@ class Brain:
     def glimpse(self, system: str, words: str, pictures: list[str], first: bool) -> str:
         """One question about pictures, apart from the conversation and without any tools. From the threads that watch the screen.
         `first` asks the small AI, and gives back nothing when there is none. Raises a NoAnswer."""
+        if self._costs_much():  # as before each step of a task, only that nobody may be there to ask
+            raise NoAnswer(f"This session has used about ${self.session_cost:.2f}. Ask me again if I should go on.", True)
         chosen = self._chosen_model()
         if first and self.light_model in ("", chosen):
             return ""
@@ -603,11 +605,15 @@ class Brain:
         self.session_cost += usd
         self.ui.usage(f"~${self.session_cost:.2f}", details)
 
+    def _costs_much(self) -> bool:
+        """It is time to check in with the person."""
+        return self.settings.pause_every_usd > 0 and self.session_cost >= self._next_pause
+
     def _count_step(self) -> None:
         """Before each model turn: check in with the person now and then."""
         self._steps += 1
         question = ""
-        if self.settings.pause_every_usd > 0 and self.session_cost >= self._next_pause:
+        if self._costs_much():
             question = f"This session has used about ${self.session_cost:.2f}."
         elif self._steps > 1 and self._steps % MAX_STEPS == 1:
             question = f"This task has taken {self._steps - 1} steps so far."
