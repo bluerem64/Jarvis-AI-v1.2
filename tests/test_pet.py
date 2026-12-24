@@ -35,18 +35,24 @@ for part in (overlay, panel, pet, sheet):
 CORNERS = {"lower right": [1, 1], "lower left": [0, 1], "upper right": [1, 0], "upper left": [0, 0]}
 
 
+def turn():
+    QT.processEvents()
+    time.sleep(0.002)
+
+
 def spin(seconds=0.05):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        QT.processEvents()
-        time.sleep(0.002)
+    """For so long. On a computer that has much to do, a single turn can take all of that, so he also gets enough of them."""
+    end, turns = time.monotonic() + seconds, max(5, round(seconds / 0.04))
+    while time.monotonic() < end or turns > 0:
+        turn()
+        turns -= 1
 
 
 def until(condition, seconds=4.0):
     """For what comes after a while, which is longer on a computer that has much to do."""
     end = time.monotonic() + seconds
     while not condition() and time.monotonic() < end:
-        spin(0.01)
+        turn()
 
 
 def mouse(widget, kind, at: QPoint, button=Qt.MouseButton.LeftButton):
@@ -167,6 +173,7 @@ class PetTest(unittest.TestCase):
             self.pet.set_state("waiting")
             self.pet.sleep()
             spin(1.6)
+            until(lambda: self.pet._clock.interval() >= 100)
             self.assertTrue(self.pet.asleep)
             self.assertLess(self.pet.mood(time.monotonic()).open, 0.1)
             self.assertGreaterEqual(self.pet._clock.interval(), 100)  # it costs next to nothing now
@@ -224,6 +231,7 @@ class PetTest(unittest.TestCase):
             core.set_state("waiting")
             core.sleep()
             spin(1.6)
+            until(lambda: core._clock.interval() >= 200)
             still = core.mood(time.monotonic()).turned
             spin(0.6)
             self.assertAlmostEqual(core.mood(time.monotonic()).turned, still, places=0)
@@ -820,12 +828,11 @@ class AppTest(unittest.TestCase):
         self.assertIn("(1 of 5)", self.app.panel.last_reply())
         with mock.patch.object(app_module, "LESSON_GAP", 1):
             self.app.on_lesson(8, True, None)
-            spin(0.05)
-            self.assertIn("Once more", self.app.panel.last_reply())
+            self.until(lambda: "Once more" in self.app.panel.last_reply())
             for i in range(5):
-                self.assertIn(f"({i + 1} of 5)", self.app.panel.last_reply())
+                self.until(lambda: f"({i + 1} of 5)" in self.app.panel.last_reply())
                 self.app.on_lesson(8, True, np.ones(3) * i)
-                spin(0.05)
+            self.until(lambda: self.app.voice.owner.learn.called)
         self.assertEqual(len(self.app.voice.owner.learn.call_args.args[0]), 5)
         self.assertEqual((self.app.settings.only_owner, self.app.voice.only_owner), (True, True))
         self.app.on_heard("Jarvis, forget my voice.", True)
@@ -935,9 +942,9 @@ class AppTest(unittest.TestCase):
         self.start()
         self.app.on_voice_state("called")
         self.app.panel.show_notice("Hello.")
+        self.app.panel._fade.setDuration(3000)  # so that it is still going on, however slow this computer is
         self.app.panel.fade_out()
-        spin(0.15)
-        self.assertLess(self.app.panel.windowOpacity(), 1)
+        self.until(lambda: self.app.panel.windowOpacity() < 1)
         self.app.on_voice_state("called")
         spin(0.5)
         self.assertEqual((self.app.panel.isVisible(), self.app.panel.windowOpacity()), (True, 1.0))
