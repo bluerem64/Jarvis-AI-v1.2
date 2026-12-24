@@ -21,7 +21,8 @@ def check_request(body: dict) -> None:
     """The rules from Google's documentation for conversations that it doesn't store."""
     assert body["store"] is False and "previous_interaction_id" not in body
     assert body["system_instruction"] and body["generation_config"]["thinking_level"] in ("low", "medium", "high")
-    assert body["tools"][0]["type"] == "computer_use" and "additionalProperties" not in json.dumps(body["tools"])
+    if "tools" in body:  # else it is a single question about the screen
+        assert body["tools"][0]["type"] == "computer_use" and "additionalProperties" not in json.dumps(body["tools"])
     steps = body["input"]
     assert steps[0]["type"] == "user_input"
     waiting: list[tuple[str, str]] = []

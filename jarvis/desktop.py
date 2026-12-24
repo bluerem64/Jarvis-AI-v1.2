@@ -49,6 +49,22 @@ def changed(before: np.ndarray, after: np.ndarray) -> bool:
     return float((np.abs(before.astype(np.int16) - after).max(axis=2) > 24).mean()) > 0.0008
 
 
+def glance(box: tuple[int, int, int, int], across: int = 0) -> "np.ndarray | None":
+    """This part of the screen, small and quick, to see whether something has changed there. `across`: how many pixels wide."""
+    if MAC:
+        from . import mac_screen as eyes
+    else:
+        eyes = win
+    return eyes.glance(box, across or eyes.GLANCE)
+
+
+def sharp(box: tuple[int, int, int, int]) -> str:
+    """This part of the screen as the AI gets it: no larger than a screenshot of a whole display."""
+    width, height = box[2] - box[0], box[3] - box[1]
+    scale = min(1.0, math.sqrt(SHOT_PIXELS / (width * height)))
+    return Desktop._grab(box, (max(1, round(width * scale)), max(1, round(height * scale))))
+
+
 def _jpeg(image: Image.Image) -> str:
     buffer = io.BytesIO()
     image.convert("RGB").save(buffer, "JPEG", quality=85, subsampling=0)
@@ -77,7 +93,7 @@ class Desktop:
     def __init__(self) -> None:
         self.speed = "balanced"
         self.cancel = threading.Event()
-        self.panel_hwnd = self.pet_hwnd = 0
+        self.panel_hwnd = self.pet_hwnd = self.lens_hwnd = 0
         self.last_user_window = 0  # last focused window that isn't Jarvis itself
         self.injected_escape_at = 0.0
         self.display_index = 0
@@ -97,8 +113,8 @@ class Desktop:
             raise ActionError("No display is available. The " + here("PC", "Mac") + " may be locked.")
         return screens[min(self.display_index, len(screens) - 1)]
 
-    def shot_size(self) -> tuple[int, int]:
-        d = self.display
+    def shot_size(self, display: win.Monitor | None = None) -> tuple[int, int]:
+        d = display or self.display
         scale = min(1.0, math.sqrt(SHOT_PIXELS / (d.width * d.height)))
         return max(1, round(d.width * scale)), max(1, round(d.height * scale))
 
@@ -148,6 +164,23 @@ class Desktop:
         scale = min(width / (x1 - x0), height / (y1 - y0))
         size = max(1, round((x1 - x0) * scale)), max(1, round((y1 - y0) * scale))
         return self._grab((x0, y0, x1, y1), size)
+
+    def part(self, number: int, region=None) -> tuple[win.Monitor, tuple[int, int, int, int]]:
+        """That display, and where on the screen this region of its screenshot is, or all of it."""
+        screens = win.monitors()
+        if not 1 <= number <= len(screens):
+            raise ActionError(f"There are {len(screens)} displays.")
+        d = screens[number - 1]
+        if region is None:
+            return d, (d.left, d.top, d.left + d.width, d.top + d.height)
+        try:
+            x0, y0, x1, y1 = (float(v) for v in region)
+        except (TypeError, ValueError):
+            raise ActionError("the area must be [x0, y0, x1, y1]") from None
+        width, height = self.shot_size(d)
+        across, down = ([min(max(v / length, 0.0), 1.0) for v in sorted(ends)] for ends, length in (((x0, x1), width), ((y0, y1), height)))
+        return d, (d.left + round(across[0] * d.width), d.top + round(down[0] * d.height),
+                   d.left + round(across[1] * d.width), d.top + round(down[1] * d.height))
 
     @staticmethod
     def _look(box) -> Image.Image:
@@ -203,10 +236,6 @@ class Desktop:
         self._before = self._glance()
 
     def _glance(self) -> "np.ndarray | None":
-        if MAC:
-            from .mac_screen import glance
-        else:
-            glance = win.glance
         d = self.display
         return glance((d.left, d.top, d.left + d.width, d.top + d.height))
 
@@ -338,7 +367,7 @@ class Desktop:
 
     def _through_panel(self):
         """Jarvis's panel is invisible in screenshots, so clicks must pass through it."""
-        return _ClickThrough(self.panel_hwnd, self.pet_hwnd)
+        return _ClickThrough(self.panel_hwnd, self.pet_hwnd, self.lens_hwnd)
 
     def _do_left_click(self, a): self._click(a)
     def _do_right_click(self, a): self._click(a, "right")

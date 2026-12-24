@@ -20,7 +20,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
-from . import animals, core, glass, win
+from . import animals, core, glass, lens, win
 from .animals import glow as _glow
 from .look import BRIGHT, INK, Look, Spring, animations_on, fade, mix, smooth
 
@@ -38,6 +38,7 @@ TURNING = 9.0  # degrees per second
 BRIGHT_PAGE, DARK_PAGE = 0.56, 0.36  # from there on it is one. In between it stays as it was, or it would flicker
 ASLEEP_LOOK = 5.0  # seconds between two looks at the page behind the core while he sleeps
 NOTICE = 420  # how far away a mouse may be for the pet to follow it with its eyes
+LENS, LENS_RADIUS = QPointF(100, 109), 8.5  # its place on the canvas, while he watches the screen
 
 
 @dataclass(frozen=True)
@@ -136,6 +137,8 @@ class Mood:
     lift: float = 0.0  # how far it hovers above its place
     squash: float = 0.0
     yawn: float = 0.0
+    watching: float = 0.0  # the screen, for the person: it has a lens at its side
+    vigil: float = 0.0  # that, with nothing else to do: awake and still
     # Only for the core
     pulse: float = 0.0  # its hello, from 0 to 1. The others hop
     born: float = 1.0  # it lights up when it appears
@@ -145,6 +148,13 @@ class Mood:
 
 def draw(p: QPainter, finish: Finish, mood: Mood, now: float, level: float = 0.0, deaf: bool = False, bright: bool = False) -> None:
     """The pet on its canvas. `deaf`: the microphone is off, so its ears are dark. `bright`: the page behind it is."""
+    _draw(p, finish, mood, now, level, deaf, bright)
+    if mood.watching > 0.01:
+        color = QColor(finish.middle) if finish.kind == "core" else QColor(finish.eyes) if finish.kind == "droid" else GEM
+        lens.draw(p, LENS, LENS_RADIUS, color, mood.watching, 0.5 if mood.vigil > 0.5 else 0.5 + 0.5 * math.sin(now * 1.7))
+
+
+def _draw(p: QPainter, finish: Finish, mood: Mood, now: float, level: float, deaf: bool, bright: bool) -> None:
     if finish.kind == "core":
         return core.draw(p, finish, mood, now, level, deaf, bright)
     animal = finish.kind != "droid"
@@ -516,11 +526,13 @@ class Pet(QWidget):
         self._glance = (0.0, 0.0)
         self._swing = 0.0
         self._last_x = 0
+        self.watching: tuple[float, float] | None = None  # where the screen is that he watches, as its eyes see it: -1 to 1 across and down
         self._stroke, self._strokes = 0, []  # which way the mouse last went over it, and when it turned around
         self.setMouseTracking(True)
         self._s = {name: Spring(value, rate) for name, value, rate in (
             ("open", 0.0, 26), ("asleep", 1.0, 5), ("listening", 0.0, 16), ("speaking", 0.0, 14), ("working", 0.0, 10),
-            ("asking", 0.0, 14), ("raised", 0.0, 18), ("gaze_x", 0.0, 9), ("gaze_y", 0.0, 9), ("tilt", 0.0, 9), ("base", 0.0, 6))}
+            ("asking", 0.0, 14), ("watching", 0.0, 9), ("vigil", 0.0, 4),
+            ("raised", 0.0, 18), ("gaze_x", 0.0, 9), ("gaze_y", 0.0, 9), ("tilt", 0.0, 9), ("base", 0.0, 6))}
         self._clock = QTimer(self, interval=33, timerType=Qt.TimerType.PreciseTimer, timeout=self._frame)
         self.wear(finish, size, outfit)
 
@@ -621,6 +633,13 @@ class Pet(QWidget):
         self._awake_at = -1e9
         self._run()
 
+    def watch(self, towards: tuple[float, float] | None) -> None:
+        """While he watches the screen it doesn't sleep: it sits there and looks that way. None ends that."""
+        if self.watching is None and towards is not None:
+            self.wake()
+        self.watching = towards
+        self._run()
+
     # --- its life ------------------------------------------------------------------------------
 
     def _run(self) -> None:
@@ -637,14 +656,18 @@ class Pet(QWidget):
         now = time.monotonic()
         dt, self._frame_at = min(now - self._frame_at, 0.1), now
         s, calm = self._s, self._calm(now)
-        if calm and now - self._awake_at > SLEEPY and not self.solid().contains(QCursor.pos()):
+        idle = calm and now - self._awake_at > SLEEPY and not self.solid().contains(QCursor.pos())
+        if self.watching is not None:
+            s["asleep"].target = 0.0
+        elif idle:
             s["asleep"].target = 1.0
-        sleeping = s["asleep"].target > 0.5
+        sleeping, vigil = s["asleep"].target > 0.5, idle and self.watching is not None
+        s["watching"].target, s["vigil"].target = float(self.watching is not None), float(vigil)
 
         for name, state in (("listening", "listening"), ("speaking", "speaking"), ("working", "busy"), ("asking", "asking")):
             s[name].target = float(self.state == state)
         s["raised"].target = float(self._carried)
-        s["base"].target = 0.5 if sleeping else 5.0
+        s["base"].target = 0.5 if sleeping or vigil else 5.0
         if sleeping:
             s["open"].target = 0.0
         elif now >= self._blink_at:
@@ -659,7 +682,8 @@ class Pet(QWidget):
             4.0 if self.state == "listening" else 0.0)
         changing = [spring.step(dt) for spring in (*s.values(), self._page_shown)]
         if self._moving:
-            self._turned += dt * TURNING * (1 - s["asleep"].value)  # asleep, it stands still, and so it needs no drawing
+            still = max(s["asleep"].value, s["vigil"].value)
+            self._turned += dt * TURNING * (1 - still)  # asleep, it stands still, and so it needs no drawing
             self._ran += dt * s["working"].value
         if not self._moving:
             for spring in s.values():
@@ -671,9 +695,9 @@ class Pet(QWidget):
             now - self._born_at < self._lights_for or now - self._hop_at < PULSE)
         if not self._moving:
             self._clock.setInterval(200)
-            if calm and sleeping:
+            if calm and (sleeping or vigil):
                 self._clock.stop()
-        elif sleeping and not any(changing):
+        elif (sleeping or vigil) and not any(changing):
             self._clock.setInterval(250 if self.is_core else 500)  # only its breath: its light, or a third of a point
         else:
             self._clock.setInterval(33 if busy else 45)
@@ -681,7 +705,9 @@ class Pet(QWidget):
     def _look(self, now: float) -> tuple[float, float]:
         """Where its eyes go: to the mouse when that is near, else here and there."""
         if not self._moving:
-            return 0.0, 0.0
+            return self.watching or (0.0, 0.0)
+        if self.watching is not None and self._s["vigil"].target > 0.5:
+            return self.watching
         at = QCursor.pos()
         center = self.geometry().center()
         dx, dy = at.x() - center.x(), at.y() - center.y()
@@ -700,13 +726,14 @@ class Pet(QWidget):
         squash = math.sin(math.pi * (hop - 0.42) / 0.18) if 0.42 <= hop < 0.6 else 0.0
         if not self._moving:
             up = squash = 0.0
-        slow = 0.7 + 0.3 * math.sin(now * 1.15) if s["asleep"] > 0.5 else 1.8 * math.sin(now * 1.9)
+        slow = 0.7 + 0.3 * math.sin(now * 1.15) if max(s["asleep"], s["vigil"]) > 0.5 else 1.8 * math.sin(now * 1.9)
         waving = self._wave_until - now
         nodding = (now - self._awake_at - SLEEPY + YAWN) / YAWN  # from 0 to 1 just before it falls asleep
-        yawn = math.sin(math.pi * nodding) if 0 < nodding < 1 and self._moving and self._calm(now) else 0.0
+        yawn = math.sin(math.pi * nodding) if 0 < nodding < 1 and self._moving and self._calm(now) and self.watching is None else 0.0
         return Mood(
             open=max(0.0, s["open"]) * (1 - smooth(yawn * 4)), yawn=yawn, joy=float(now < self._joy_until), asleep=s["asleep"], listening=s["listening"],
             speaking=s["speaking"], working=s["working"], asking=s["asking"], raised=s["raised"],
+            watching=s["watching"], vigil=s["vigil"],
             wave=smooth(min(waving / 0.25, (WAVE - waving) / 0.2)) if 0 < waving < WAVE else 0.0,
             gaze_x=s["gaze_x"], gaze_y=s["gaze_y"], tilt=s["tilt"] - 4 * yawn,
             lift=s["base"] + up + (slow if self._moving else 0.0), squash=squash,

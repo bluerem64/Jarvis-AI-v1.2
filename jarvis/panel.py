@@ -63,6 +63,8 @@ class Panel(QWidget):
     state_changed = Signal(str)
     placed = Signal(list)  # the person has put the bar somewhere
     faded = Signal()  # out of sight after `fade_out`
+    seen = Signal(bool)  # it is on the screen now, or no longer
+    unwatch_clicked = Signal()  # stop watching the screen
 
     def __init__(self, settings: Settings) -> None:
         super().__init__()
@@ -79,6 +81,7 @@ class Panel(QWidget):
         self.pet = None  # a Pet, when the conversation belongs to one
         self.bar_open = True  # only the pet's conversation can be without the bar
         self.resting = False  # the person wants him not to listen for a while
+        self.watching = False  # he keeps an eye on the screen for them
         self.upward = self.mirrored = False  # the sheet is above the bar, and ends at its right end
         self._trail: list[str] = []
         self._usage = ""
@@ -924,6 +927,8 @@ class Panel(QWidget):
             action = menu.addAction(name, clicked.emit)
             action.setCheckable(True)
             action.setChecked(on)
+        if self.watching:
+            menu.addAction("Stop watching the screen", self.unwatch_clicked.emit)
         action = menu.addAction("Others are around", self.public_clicked.emit)
         action.setCheckable(True)
         action.setChecked(self.settings.in_public)
@@ -1028,6 +1033,7 @@ class Panel(QWidget):
         super().showEvent(event)
         self._watch_glass()
         self._run()
+        self.seen.emit(True)
 
     def hideEvent(self, event) -> None:
         super().hideEvent(event)
@@ -1037,6 +1043,7 @@ class Panel(QWidget):
         self.backdrop.rest()
         self._clock.stop()
         self._breath.stop()
+        self.seen.emit(False)
 
     def moveEvent(self, event) -> None:
         super().moveEvent(event)
@@ -1062,6 +1069,10 @@ class Panel(QWidget):
         half = self._bar.width() // 2 + 8
         x = max(area.left() + half, min(round(area.left() + across * area.width()), area.right() - half))
         self.move(QPoint(x, y) - self._bar.center())
+
+    def bar_place(self) -> QRect:
+        """Where the bar is on the screen, or will be when he is called."""
+        return self._bar.translated(self.pos())
 
     def _turn_to(self, screen, middle: int, upward: bool, mirrored: bool) -> None:
         self.upward, self.mirrored = upward, mirrored

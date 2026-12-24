@@ -82,7 +82,7 @@ class DesktopTest(unittest.TestCase):
     def test_the_mouse_button_is_not_left_pressed(self):
         """After a Stop in the middle of a drag, the whole Mac acted strangely until the next click."""
         fake, sent = desktop.Desktop.__new__(desktop.Desktop), []
-        fake.panel_hwnd = fake.pet_hwnd = 0
+        fake.panel_hwnd = fake.pet_hwnd = fake.lens_hwnd = 0
         with mock.patch.object(win, "button", lambda name, down: sent.append((name, down))):
             fake._pressed = False
             fake.let_go()

@@ -124,6 +124,7 @@ class GeminiBrain(Brain):
     max_images, task_images = 16, 6  # all of them are uploaded with every step, so more would only make him slow
     quick_warm_up = True
     name = "Gemini"
+    light_model = "gemini-3.5-flash-lite"
 
     def __init__(self, settings, desktop, ui, url: str = URL, key: str = "") -> None:
         self._url, self._fixed_key = url, key
@@ -132,8 +133,11 @@ class GeminiBrain(Brain):
 
     def _new_conversation(self) -> None:
         super()._new_conversation()
-        self._model = self.settings.gemini_model
+        self._model = self._chosen_model()
         self.steps: list[dict] = []
+
+    def _chosen_model(self) -> str:
+        return self.settings.gemini_model
 
     def _after_stop(self) -> None:
         # Gemini expects an answer to every request. The text transcript carries over instead.
@@ -283,6 +287,9 @@ class GeminiBrain(Brain):
         if name == "zoom":
             x0, y0, x1, y1 = (min(1.0, max(0.0, float(v) / 1000)) for v in args["region"])
             return "zoom", {"region": [x0 * width, y0 * height, x1 * width, y1 * height]}
+        if name == "watch_screen" and args.get("area"):
+            x0, y0, x1, y1 = (float(v) / 1000 for v in args["area"])
+            return name, {**args, "area": [x0 * width, y0 * height, x1 * width, y1 * height]}
         if name == "show_on_screen":
             scale = {"x": width / 1000, "x2": width / 1000, "radius": width / 1000, "y": height / 1000, "y2": height / 1000}
             return name, {"marks": [{k: float(v) * scale[k] if k in scale and v is not None else v for k, v in mark.items()}
@@ -376,19 +383,13 @@ class GeminiBrain(Brain):
         left = threading.Event()
 
         def read() -> None:
-            headers = {**_headers(key), "Content-Type": "application/json", "Accept": "text/event-stream"}
+            ended = False
             try:
-                with self._http.stream("POST", f"{self._url}/interactions", content=body, headers=headers) as response:
-                    if not response.is_success:
-                        response.read()
-                        raise GeminiError.of(response)
-                    ended = False
-                    for line in response.iter_lines():
-                        if left.is_set() and not ended:  # read to its end, the connection can be used again
-                            return
-                        if line.startswith("data:") and line[5:].strip() != "[DONE]":
-                            inbox.put(event := json.loads(line[5:]))
-                            ended = event.get("event_type") == "interaction.completed"
+                for event in self._read(key, body):
+                    if left.is_set() and not ended:  # read to its end, the connection can be used again
+                        return
+                    inbox.put(event)
+                    ended = event.get("event_type") == "interaction.completed"
                 inbox.put(None)
             except Exception as err:  # raised again in the task's own thread
                 inbox.put(err)
@@ -400,11 +401,41 @@ class GeminiBrain(Brain):
         finally:
             left.set()
 
-    def _add_cost(self, usage: dict) -> None:
+    def _read(self, key: str, body: bytes) -> Iterator[dict]:
+        headers = {**_headers(key), "Content-Type": "application/json", "Accept": "text/event-stream"}
+        with self._http.stream("POST", f"{self._url}/interactions", content=body, headers=headers) as response:
+            if not response.is_success:
+                response.read()
+                raise GeminiError.of(response)
+            for line in response.iter_lines():
+                if line.startswith("data:") and line[5:].strip() != "[DONE]":
+                    yield json.loads(line[5:])
+
+    def _glimpse(self, model: str, system: str, words: str, pictures: list[str]) -> str:
+        key = self._fixed_key or get_api_key("gemini")
+        if not key:
+            raise ActionError("There is no Gemini API key in Settings.")
+        body = {"model": model, "system_instruction": system, "generation_config": {"thinking_level": "low"}, "store": False, "stream": True,
+                "input": [{"type": "user_input", "content": [{"type": "text", "text": words}, *map(_picture, pictures)]}]}
+        said, answer = "", None
+        for event in self._read(key, json.dumps(body).encode()):
+            if event.get("event_type") == "error":
+                failure = GeminiError.midway(event.get("error") or {})
+                failure.status = 500 if failure.status == 400 else failure.status  # the next question may well work
+                raise failure
+            if event.get("event_type") == "step.delta" and event["delta"].get("type") == "text":
+                said += event["delta"]["text"]
+            answer = event["interaction"] if event.get("event_type") == "interaction.completed" else answer
+        if answer is None:
+            raise httpx.RemoteProtocolError("the answer broke off")
+        self._add_cost(answer.get("usage") or {}, model)
+        return said
+
+    def _add_cost(self, usage: dict, model: str = "") -> None:
         def count(name: str) -> int:
             return usage.get(f"total_{name}_tokens") or 0
 
-        _, price_in, price_out, price_cached = GEMINI_MODELS[self._model]
+        _, price_in, price_out, price_cached = GEMINI_MODELS[model or self._model]
         cached = count("cached")
         self._spent((
             max(0, count("input") - cached) * price_in + cached * price_cached

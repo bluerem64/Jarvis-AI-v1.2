@@ -10,10 +10,11 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fake_responses import KEY, FakeResponses, do, say, use
-from fakes import BrainTestCase, FakeDesktop, FakeUI
+from fakes import PICTURE, BrainTestCase, FakeDesktop, FakeUI
 from jarvis import responses_api as api
 from jarvis.brain import HALTED, make_brain
 from jarvis.config import CONNECTIONS, KEY_NAMES, KEY_PROVIDER, Settings
+from jarvis.watch import NoAnswer
 
 
 class ResponsesTest(BrainTestCase):
@@ -45,6 +46,25 @@ class ResponsesTest(BrainTestCase):
         self.assertTrue(picture["image_url"].startswith("data:image/jpeg;base64,"))
         self.assertEqual(picture["detail"], "original")
         self.assertAlmostEqual(self.brain.session_cost, (400 * 2 + 200 * 2.5 + 400 * 0.1 + 100 * 10) / 1e6)
+
+    def test_a_question_about_the_screen_has_no_tools(self):
+        self.start([say("no")], [say("yes")], ["failed:server_error"], ["cut"], (401, "invalid_api_key"))
+        self.assertEqual([self.brain.glimpse("You watch.", "Has it come?", [PICTURE, PICTURE], first) for first in (True, False)], ["no", "yes"])
+        self.assertEqual([r["model"] for r in self.fake.requests], ["gpt-6-luna", "gpt-6.2-sol"])
+        self.assertTrue(all("tools" not in r and r["instructions"] == "You watch." for r in self.fake.requests))
+        self.assertEqual([part["type"] for part in self.fake.requests[0]["input"][0]["content"]], ["input_text", "input_image", "input_image"])
+        self.assertEqual((self.fake.problems, self.brain.running), ([], False))
+        for lasting in (False, False, True):
+            with self.assertRaises(NoAnswer) as caught:
+                self.brain.glimpse("You watch.", "Has it come?", [PICTURE], False)
+            self.assertEqual(caught.exception.lasting, lasting)
+        self.start([say("yes")], connection="deepseek")
+        self.assertEqual([self.brain.glimpse("You watch.", "Has it come?", [PICTURE], first) for first in (True, False)], ["", "yes"])  # it has no small one
+
+    def test_a_sign_in_that_ended_early_is_renewed_while_watching(self):
+        self.start([say("yes")], connection="chatgpt_plan", key="")
+        with mock.patch.object(api.chatgpt, "access_token", side_effect=lambda rejected="": KEY if rejected == "old" else "old"):
+            self.assertEqual(self.brain.glimpse("You watch.", "Has it come?", [PICTURE], False), "yes")
 
     def test_deepseek(self):
         self.start([use(("left_click", {"coordinate": [10, 20]}))], [say("Done.")], connection="deepseek")

@@ -10,11 +10,12 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fake_gemini import KEY, FakeGemini, do, say
-from fakes import BrainTestCase, FakeDesktop, FakeUI
+from fakes import PICTURE, BrainTestCase, FakeDesktop, FakeUI
 from jarvis import brain, gemini
 from jarvis.brain import HALTED
 from jarvis.config import Settings
 from jarvis.desktop import ActionError
+from jarvis.watch import NoAnswer
 from jarvis.win import parse_combo
 
 
@@ -46,6 +47,25 @@ class GeminiTest(BrainTestCase):
         self.assertIn("What is on my screen?", content[0]["text"])
         self.assertEqual(content[1]["mime_type"], "image/jpeg")
         self.assertAlmostEqual(self.brain.session_cost, (600 * 1.5 + 400 * 0.075 + 100 * 7.5) / 1e6)
+
+    def test_a_question_about_the_screen_has_no_tools(self):
+        self.start([say("no")], [say("yes")], 503, 404)
+        self.assertEqual([self.brain.glimpse("You watch.", "Has it come?", [PICTURE, PICTURE], first) for first in (True, False)], ["no", "yes"])
+        self.assertEqual([r["model"] for r in self.fake.requests], ["gemini-3.5-flash-lite", "gemini-helium"])
+        self.assertTrue(all("tools" not in r and r["system_instruction"] == "You watch." for r in self.fake.requests))
+        self.assertEqual([part["type"] for part in self.fake.requests[0]["input"][0]["content"]], ["text", "image", "image"])
+        self.assertEqual((self.fake.problems, self.brain.running), ([], False))
+        self.assertGreater(self.brain.session_cost, 0)
+        for lasting in (False, True):
+            with self.assertRaises(NoAnswer) as caught:
+                self.brain.glimpse("You watch.", "Has it come?", [PICTURE], False)
+            self.assertEqual(caught.exception.lasting, lasting)
+
+    def test_an_area_to_watch_is_translated(self):
+        self.start([do("watch_screen", what="Sam has written", area=[500, 0, 1000, 500])], [say("I'll tell you.")])
+        with mock.patch("jarvis.brain.begin"):
+            self.say("Tell me when Sam writes")
+        self.assertEqual(self.desktop.watched, (1, [683, 0, 1366, 384]))
 
     def test_actions_are_translated(self):
         self.start(

@@ -56,6 +56,7 @@ class GlanceTest(unittest.TestCase):
             small = win.glance((d.left, d.top, d.left + d.width, d.top + d.height))
             self.assertEqual(small.shape, (round(win.GLANCE * d.height / d.width), win.GLANCE, 3))
             self.assertEqual(small.dtype, np.uint8)
+            self.assertEqual(win.glance((d.left, d.top, d.left + 600, d.top + 300), 200).shape, (100, 200, 3))
 
 
 class SettleTest(unittest.TestCase):

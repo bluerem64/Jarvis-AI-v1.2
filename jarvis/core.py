@@ -34,7 +34,7 @@ def draw(p: QPainter, finish, mood, now: float, level: float, deaf: bool, bright
     born = max(0.0, min(1.0, mood.born))
     power = (0.42 + 0.58 * awake) * smooth(born * 1.6)
     voice = max(level * max(mood.speaking, mood.listening), 0.45 * mood.joy)
-    breath = 0.5 + 0.5 * math.sin(now * (0.9 if mood.asleep > 0.5 else 1.7))
+    breath = 0.5 + 0.5 * math.sin(now * (0.9 if max(mood.asleep, mood.vigil) > 0.5 else 1.7))
     calm = max(mood.asking, 0.0)  # everything comes to rest while he waits for a yes
 
     p.save()

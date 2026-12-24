@@ -25,6 +25,7 @@ from jarvis.brain import Confirmation
 from jarvis.config import Settings
 from jarvis.here import MAC
 from jarvis.pet import FINISHES
+from jarvis.watch import News, Watch
 
 QT = QApplication.instance() or QApplication([])
 FOLDER = Path(tempfile.mkdtemp())
@@ -182,6 +183,25 @@ class PetTest(unittest.TestCase):
             self.assertLess(self.pet._clock.interval(), 50)
         self.pet.hide()
         self.assertFalse(self.pet._clock.isActive())
+
+    def test_watches_without_falling_asleep(self):
+        with mock.patch.object(pet, "SLEEPY", 0.05), mock.patch.object(pet, "animations_on", lambda: True):
+            for finish in ("cream", "core", "midnight"):
+                with self.subTest(finish):
+                    one = pet.Pet(finish, "medium")
+                    self.addCleanup(one.hide)
+                    one.watch((0.8, -0.3))
+                    one.appear()
+                    until(lambda: one.mood(1.0).vigil > 0.99)
+                    until(lambda: one._clock.interval() > 200)
+                    mood = one.mood(1.0)
+                    self.assertEqual((mood.asleep, mood.watching), (0, 1))
+                    self.assertGreater(one._clock.interval(), 200)  # it takes next to no power
+                    one.watch(None)
+                    until(lambda: one.mood(1.0).asleep > 0.98)
+                    self.assertGreater(one.mood(1.0).asleep, 0.98)
+                    self.assertEqual(one.mood(1.0).watching, 0)
+                    one.hide()
 
     def test_the_core_suits_the_page(self):
         """Drawn with ink on a bright page and with light on a dark one. In between it stays as it is."""
@@ -1208,6 +1228,153 @@ class AppTest(unittest.TestCase):
         win.locked.return_value = False
         self.app.on_heard("Yes.", True)
         self.assertTrue(question.approved)
+
+    # --- watching the screen ---
+
+    def watch(self, **settings):
+        """He watches, and nothing happens until a test says so."""
+        self.start(**settings)
+        for target, name, value in ((app_module.Lookout, "_keep_watch", lambda *_: None), (win, "chime", mock.Mock()),
+                                    (win, "full_screen", mock.Mock(return_value=False))):
+            patch = mock.patch.object(target, name, value, create=True)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.watched = Watch("Sam has written", win.Monitor(0, 0, 1920, 1080, True), 1, (0, 0, 1920, 1080), until=time.time() + 3600)
+        self.app.bridge.watch(self.watched)
+        self.addCleanup(lambda: (self.app.lookout.stop(), self.app.lens.hide()))
+
+    def news(self, words="Sam says hi.", **more):
+        self.app.bridge.watch_news.emit(News(words, self.watched, **more))
+
+    def test_shows_that_he_watches(self):
+        self.watch(pet_stays=False)
+        self.assertEqual(self.seen(), (True, False, False))  # he stays for that
+        self.assertIsNotNone(self.app.pet.watching)
+        self.assertTrue(self.app.unwatch_action.isVisible() and "watching" in self.app.tray.toolTip())
+        self.app.on_text("that will be all")
+        self.assertEqual((self.seen(), self.app.lookout.on), ((True, False, False), True))  # like a timer, it goes on
+        self.app.on_text("what are you watching?")
+        self.assertIn("Sam has written", self.app.panel.last_reply())
+        self.app.on_text("stop watching my screen")
+        self.assertEqual((self.app.lookout.on, self.app.pet.watching, self.app.panel.last_reply()), (False, None, "I've stopped watching the screen."))
+        self.assertFalse(self.app.unwatch_action.isVisible())
+        self.app.panel.hide()
+        self.app.on_watches_changed()
+        self.assertEqual(self.seen(), (False, False, False))
+
+    def test_the_bar_leaves_a_lens(self):
+        self.watch(shape="bar")
+        self.assertTrue(self.app.lens.isVisible())
+        self.app.show_panel()
+        self.assertFalse(self.app.lens.isVisible())
+        place = self.app.panel.bar_place().center()
+        self.app.hide_panel()
+        self.assertTrue(self.app.lens.isVisible())
+        self.assertLess((self.app.lens.geometry().center() - place).manhattanLength(), 40)
+        mouse(self.app.lens, "press", self.app.lens.geometry().center())
+        mouse(self.app.lens, "release", self.app.lens.geometry().center())
+        self.assertEqual((self.app.lens.isVisible(), self.app.panel.isVisible()), (False, True))
+        self.app.hide_panel()
+        if not MAC:  # a full-screen app has a space of its own there
+            win.full_screen.return_value = True
+            self.app._mind_himself()
+            self.assertFalse(self.app.lens.isVisible())
+            win.full_screen.return_value = False
+            self.app._mind_himself()
+            self.assertTrue(self.app.lens.isVisible())
+        self.app.on_appearance({"shape": "pet"})
+        self.assertEqual((self.app.lens.isVisible(), self.app.pet.isVisible()), (False, True))
+        self.app.on_appearance({"shape": "bar"})
+        self.app.panel.hide()
+        self.assertTrue(self.app.lens.isVisible())
+        self.app.on_text("hide yourself")
+        self.assertFalse(self.app.lens.isVisible())
+        self.app.on_voice_state("called")
+        self.app._put_away()
+        self.assertTrue(self.app.lens.isVisible())
+        self.app.lookout.stop()
+        self.assertFalse(self.app.lens.isVisible())
+
+    def test_tells_what_happened_until_it_is_seen(self):
+        self.watch(speak_replies=True)
+        with mock.patch.object(app_module.QCursor, "pos", return_value=QPoint(5, 500)):
+            self.news("Sam says *hi*.")
+            self.news("Kim says hi.")
+        self.assertIn("Sam says *hi*.", self.app.panel.reply_label.toPlainText())  # what came first is still there
+        self.assertIn("Kim says hi.", self.app.panel.reply_label.toPlainText())
+        self.assertEqual([call.args[0] for call in self.app.speaker.say.call_args_list], ["Sam says *hi*.", "Kim says hi."])
+        self.assertEqual([call.args[0] for call in self.brain.noticed.call_args_list], ["Sam says *hi*.", "Kim says hi."])
+        self.assertEqual(win.chime.call_count, 2)
+        self.app.panel.set_microphone("waiting")
+        self.assertTrue(self.leave(later=3000))  # nobody has seen it
+        self.assertTrue(self.leave(QPoint(6, 500)))
+        self.assertFalse(self.leave(QPoint(6, 500), later=10))
+        self.news("After 3 hours, I've stopped.", quiet=True)
+        self.assertNotIn("Kim", self.app.panel.last_reply())
+        self.assertEqual((win.chime.call_count, self.app.speaker.say.call_count), (2, 2))
+        self.brain.submit.assert_not_called()
+
+    def test_waits_with_the_news(self):
+        self.watch()
+        self.brain.running = True
+        self.news()
+        self.assertEqual((self.app.panel.last_reply(), win.chime.call_count), ("", 1))
+        self.app._mind_himself()
+        self.brain.running = False
+        win.locked.return_value = True
+        self.app._mind_himself()
+        self.news("Kim says hi.")
+        self.assertEqual((self.app.panel.last_reply(), win.chime.call_count), ("", 1))  # whoever is there could be anyone
+        win.locked.return_value = False
+        self.app._mind_himself()
+        self.assertIn("Sam says hi.", self.app.panel.last_reply())
+        self.assertIn("Kim says hi.", self.app.panel.last_reply())
+
+    def test_sends_a_reply_only_after_a_yes(self):
+        self.watch()
+        self.news(reply='Hi "Sam"!', to="Sam")
+        question = self.app.panel.question
+        self.assertEqual((question.action, question.details, question.may_auto_continue), ("Send this to Sam?", 'Hi "Sam"!', False))
+        self.brain.submit.assert_not_called()
+        self.app.voice.began = float("inf")
+        self.app.on_heard("Yes.", True)
+        request, = self.brain.submit.call_args.args
+        self.assertIn('Send it to "Sam": "Hi \\"Sam\\"!"', request)
+        self.assertEqual((self.app._offered, self.app.offering.isActive(), self.app.panel.question), (None, False, None))
+
+    def test_sends_nothing_without_one(self):
+        self.watch()
+        for no in (lambda: self.app.on_heard("No.", True), lambda: self.app.on_text("stop"), lambda: self.app.on_text("that will be all"),
+                   self.app._offer_over, lambda: self.app.panel.answer(False), self.app.stop):
+            self.news(reply="Hi!", to="Sam")
+            self.assertIsNotNone(self.app.panel.question)
+            no()
+            self.assertEqual((self.app._offered, self.app.offering.isActive(), self.app.panel.question), (None, False, None))
+        self.brain.submit.assert_not_called()
+        self.assertTrue(self.app.lookout.on)  # the "stop" was for the reply
+        self.news(reply="Hi!", to="Sam")
+        win.locked.return_value = True
+        self.app.voice.began = float("inf")
+        self.app.on_heard("Yes.", True)
+        self.brain.submit.assert_not_called()
+        win.locked.return_value = False
+        self.app.set_public(True)
+        self.app.on_heard("Yes.", True)
+        self.brain.submit.assert_not_called()
+        self.app.on_text("Write that I'm late")  # another reply
+        self.assertEqual(self.brain.submit.call_args.args[0], "Write that I'm late")
+
+    def test_stop_ends_the_watch_when_nothing_else_goes_on(self):
+        self.watch()
+        self.app.speaker.speaking = True
+        self.app.on_heard("Stop.", True)
+        self.assertTrue(self.app.lookout.on)  # he was only too loud
+        self.app.speaker.speaking = False
+        self.app.on_heard("Stop.", False)
+        self.app.on_heard("Never mind.", True)
+        self.assertTrue(self.app.lookout.on)
+        self.app.on_heard("Jarvis, stop.", True)
+        self.assertEqual((self.app.lookout.on, self.app.panel.last_reply()), (False, "I've stopped watching the screen."))
 
     def test_a_note_in_two_steps(self):
         self.start()

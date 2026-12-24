@@ -52,7 +52,8 @@ The owner downloads one zip, unzips it and double-clicks **Set up on Windows** o
 - `.github/workflows/windows-and-mac.yml` sets him up from scratch on both systems, moves him, starts him and runs the tests. It runs for pull
   requests and by hand. The minutes are limited and a Mac's cost ten times as much, so don't push more often than needed. It has no
   microphone, speakers or Claude plan: `Try this on your computers.md` is the list of what only the owner can check.
-- `.github/borrowed_mac.py` presses keys, clicks and locks the screen. `.github/start_him.py` writes into `data/`. Both only run on GitHub.
+- `.github/borrowed_mac.py` presses keys, clicks and locks the screen. `.github/start_him.py` writes into `data/`. `.github/watch_a_window.py` covers
+  the screen. They only run on GitHub.
 - **The repository stays private** until the owner says otherwise. No real names, mail addresses or paths of someone's computer in it.
 
 ## On Windows now
@@ -72,6 +73,15 @@ The owner downloads one zip, unzips it and double-clicks **Set up on Windows** o
 - **Dictation** (`dictation.py`): what they say goes to where they work, never to the AI. A new line is Shift+Enter, because Enter alone
   sends in many apps. Never in a command window, in public, or while the computer is locked. "Scratch that" takes back only
   what he wrote, and only while nothing else was touched since (`win.touched`).
+- **Watching the screen** (`watch.py`, both systems). One thread per watch compares small pictures (`glance`), which is free. Only after a change, once it is
+  still or after `RESTLESS` seconds, `Brain.glimpse` asks: first `light_model`, then the chosen model, which alone decides. That question is apart from the
+  conversation and has **no tools**, so words on the screen can't make him do anything. Keep it that way. What comes back is a sentence, and at times a reply.
+- **A suggested reply goes out only after a yes to exactly those words**, through the same box as every other approval (`app._offer`), so locked, in public and
+  "said before I asked" hold there too. The owner knows that it never answers by itself. `brain.noticed` marks what came from the screen as information.
+- News waits (`_news`) while he works, has a question open, dictates or the computer is locked. `_unseen` keeps what they haven't seen yet.
+- The lens (`lens.py`) is the sign that he watches: at the pet's side, or alone where the bar would be. He must never watch without it, except when they
+  have told him to hide. While he watches, the pet is awake but still (`Mood.vigil`), which takes as little power as sleep.
+- `.github/watch_a_window.py` lets him watch a real screen on GitHub's computers while a message comes up.
 - **While the computer is locked** (`win.locked`), only `quick.WHILE_LOCKED` works, and a spoken yes approves nothing.
 - `win.arrange_window` and `all_windows` do the window commands. The Mac has none of its own yet, so there the AI does it (`quick.WINDOWS`).
 - `tests/live_extras.py` checks dictation, the window commands and the core on the real screen, in a window of its own.
@@ -96,7 +106,7 @@ The owner downloads one zip, unzips it and double-clicks **Set up on Windows** o
 - **Change files in a copy while he runs**, and move them over when they pass. He once loaded a new file next to old ones and
   every request failed. `app.load_everything` loads all of them at the start since then.
 - `tests/test_random_use.py` uses the whole app at random and wants him to come to rest by himself. Run it with
-  `RANDOM_SECONDS=60` after any change to listening, lessons, timers or how he appears.
+  `RANDOM_SECONDS=60` after any change to listening, lessons, timers, watching or how he appears.
 - Only parts of an answer may reset his patience (`Brain._is_answer`), nothing may go on after its task (`_let_go`), and `_work` must
   never wait for anything that Stop can't end. `tests/test_patience.py`.
 - A spoken yes approves only if it began after the question (`Voice.began`), and anything unclear stops the countdown (`Panel.hold_on`).
@@ -152,6 +162,7 @@ Python 3.13 with PySide6. One process, plus Claude Code as a helper program.
 | The pet | `pet.py`, `animals.py` | Made on the Mac, shared |
 | The core, the card, the report and the weather, notes, dictation | `core.py`, `card.py`, `briefing.py`, `notes.py`, `dictation.py` | Made on Windows, shared |
 | Done at once without the AI, and timers | `quick.py`, `timers.py` | Made on the Mac, shared |
+| Watching the screen, and the sign for it | `watch.py`, `lens.py` | Shared |
 | Whose voice it is | `who.py`, `voices.npz` | Made on the Mac, shared |
 | Looking him over | `check.py`, `Check Jarvis` | Made on the Mac, for Windows too |
 | Hearing: name, speech to text (Silero, Whisper) | `voice.py` | Should work once it gets sound |

@@ -205,6 +205,14 @@ def understand(text: str, find_app: Callable[[str], str | None]) -> Order | None
     if whole(r"how (?:much|long)(?: time)?(?: is)?(?: left| to go| remaining)(?: on (?:the|my) timer)?|(?:check|how's) (?:the|my) timer"):
         return Order("timers")
 
+    if whole(r"(?:you can |you may |just )?(?:stop|quit|end|cancel) (?:(?:the )?(?:screen )?watch(?:ing)?|monitoring|keeping (?:an eye|watch)(?: on)?)"
+             r"(?: (?:it|this|that|everything|(?:(?:my|the|this|that|both|all) )?(?:(?:second|other|first|main|left|right) )?(?:screen|display|monitor)s?))?"
+             r"(?: any ?more)?"):
+        return Order("no watch")
+    if whole(r"(?:what are you|are you(?: still)?) (?:watching|monitoring)(?: for)?"
+             r"(?: (?:it|(?:my |the )?(?:(?:second|other) )?(?:screen|display|monitor)))?(?: for)?"):
+        return Order("watching")
+
     if match := whole(r"scroll (up|down)(?: (a (?:bit|little)|a lot|more))?|page (up|down)"):
         return Order("scroll", (match[1] or match[3], {"a bit": 3, "a little": 3, "a lot": 20}.get(match[2], 8)))
     if not MAC:
@@ -296,7 +304,7 @@ def _yours(words: str) -> str:
 
 
 APP = {"looks", "timer", "timers", "no timers", "again", "not me", "public", "learn", "only me", "forget voice", "status", "briefing", "weather",
-       "dictate", "help", "clipboard", "note", "notes", "no note", "note back"}  # the app does these itself
+       "dictate", "help", "clipboard", "note", "notes", "no note", "note back", "watching", "no watch"}  # the app does these itself
 WHILE_LOCKED = {"thanks", "time", "date", "battery", "volume", "louder", "silent", "media", "timer"}  # anyone could be asking
 ANYTIME = {"thanks", "time", "date", "battery", "volume", "louder", "silent", "media"}  # also while he is working on something
 ANSWERS = {"thanks", "time", "date", "battery"}  # worth saying out loud. For the rest, the person sees or hears that it happened
@@ -308,10 +316,11 @@ HELP = """Ask me about anything on your screen, or tell me what to do. These I d
 - “Volume to 30”, “Pause the music”, “Next song”
 - “Set a timer for ten minutes”, “Remind me in an hour to call Sam”
 - “Take a note”, “Read my notes”, “Take dictation”
+- “What are you watching?”, “Stop watching my screen”
 - “Good morning”, “Status report”
 """ + here('- “Snap this window to the left”, “Minimize everything”\n', "") + """- “Be the core”, “Be a fox”
 
-“Stop” stops me, and “That will be all” sends me away."""
+Ask me to watch your screen, and I'll tell you when something happens there. “Stop” stops me, and “That will be all” sends me away."""
 
 
 class NotNow(Exception):

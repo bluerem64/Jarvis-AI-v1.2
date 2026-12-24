@@ -123,13 +123,13 @@ def picture(box: tuple[int, int, int, int]) -> Image.Image:
     return Image.fromarray(_shot(chosen, settings)[:, :, ::-1].copy())
 
 
-def glance(box: tuple[int, int, int, int]) -> np.ndarray | None:
+def glance(box: tuple[int, int, int, int], across: int = GLANCE) -> np.ndarray | None:
     """The same place, small and quick: only to see whether something is still moving there."""
     left, top, right, bottom = box
     try:
         chosen, settings, _outside = _plan((left, top, right - left, bottom - top), 5)
-        settings.setWidth_(GLANCE)
-        settings.setHeight_(max(1, round(GLANCE * (bottom - top) / (right - left))))
+        settings.setWidth_(across)
+        settings.setHeight_(max(1, round(across * (bottom - top) / (right - left))))
         return _shot(chosen, settings)
     except OSError:
         return None
