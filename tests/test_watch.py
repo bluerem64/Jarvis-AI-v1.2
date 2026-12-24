@@ -186,12 +186,20 @@ class LookoutTest(unittest.TestCase):
         self.assertEqual(self.asked[0][2], ["picture 0", "picture 3", "picture 0"])
 
     def test_looks_at_a_video_only_now_and_then(self):
+        """Less and less often. Counted in time, as some computers wake a program late from every nap."""
+        times, ask = [], self.lookout.ask
+
+        def noted(system, words, pictures, first):
+            if not first:
+                times.append(time.monotonic())
+            return ask(system, words, pictures, first)
+
+        self.lookout.ask = noted
         self.start()
         self.screen.video = True
-        self.until(lambda: self.asked)
-        asked, looks = len(self.asked), self.screen.looks
-        self.looks(60)
-        self.assertLess(len(self.asked) - asked, (self.screen.looks - looks) / 6)
+        self.until(lambda: len(times) > 5)
+        for number, (one, next_one) in enumerate(zip(times, times[1:])):
+            self.assertGreaterEqual(next_one - one, min(watch.LATEST, watch.SOONEST * watch.SLOWER ** number) - 0.001, number)
 
     def test_a_small_ai_looks_first(self):
         self.small = answer(False)
